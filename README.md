@@ -1,93 +1,315 @@
-# star-forge-bot
+# ⭐ Stars Shop — Telegram-бот, продающий цифровые товары за Telegram Stars
 
+Готовый бот-магазин на Python + aiogram 3. Принимает Telegram Stars (`XTR`) через официальный
+Bot Payments API, автоматически выдаёт товар после оплаты, ведёт учёт продаж в SQLite
+и умеет оформлять возвраты.
 
+## Что умеет
 
-## Getting started
+- 🛍 **Каталог** с карточками товаров, ценами в ⭐ и кнопкой «Купить».
+- 💳 **Оплата Stars** через `sendInvoice` (`currency: XTR`) — без карт, провайдеров и сайтов.
+- ⚡ **Автовыдача** трёх типов товаров:
+  - `invite` — персональная одноразовая ссылка в закрытый канал (бот сам создаёт её через API);
+  - `file` — отправка файла (гайд, PDF, пресет, архив…);
+  - `link` — выдача доступа кнопкой-ссылкой.
+- 🧾 **«Мои покупки»** — история заказов и повторная выдача товара.
+- 🔗 **Deep-link на товар**: `t.me/ваш_бот?start=p_<id>` сразу открывает карточку товара.
+- 📊 **Админка**: `/stats` (продажи, заработок, последние заказы), `/refund <charge_id>` (возврат Stars).
+- 🔔 **Уведомления админам** о каждой продаже и о любой сбое автовыдачи.
+- 🛟 Обязательные для Telegram команды: `/terms`, `/support`, `/paysupport`.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Быстрый старт
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+1. Создай бота у [@BotFather](https://t.me/BotFather) (`/newbot`) и скопируй токен.
+2. Свой Telegram ID узнай у [@userinfobot](https://t.me/userinfobot).
+3. В папке проекта скопируй `.env.example` в `.env` и заполни:
 
-## Add your files
+   ```env
+   BOT_TOKEN=123456789:AA...
+   ADMIN_IDS=123456789
+   ADMIN_CONTACT=@your_username
+   ```
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+4. Установи зависимость и запусти:
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   python bot.py
+   ```
+
+5. Открой бота в Telegram, нажми `/start` — увидишь витрину. Проверь `/stats` (должна ответить админка).
+
+## Настройка товаров — `products.json`
+
+Это обычный список. Перезапусти бота после правок. Поля: `id`, `title`, `description`, `price` (в звёздах), `kind`.
+
+```json
+[
+  {
+    "id": "vip_channel",
+    "title": "VIP-канал на 30 дней",
+    "description": "Доступ в закрытый канал с эксклюзивным контентом...",
+    "price": 250,
+    "kind": "invite",
+    "channel_id": -1001234567890,
+    "member_limit": 1
+  },
+  {
+    "id": "guide_stars",
+    "title": "Гайд: заработок на Telegram Stars",
+    "description": "Пошаговый гайд в PDF...",
+    "price": 99,
+    "kind": "file",
+    "path": "files/guide.txt"
+  },
+  {
+    "id": "secret_link",
+    "title": "Закрытый доступ по ссылке",
+    "description": "Доступ к приватному материалу...",
+    "price": 50,
+    "kind": "link",
+    "url": "https://example.com/secret",
+    "caption": "Держи доступ — кнопка ниже 👇"
+  }
+]
+```
+
+| `kind`   | Что нужно указать                         | Что получит покупатель                         |
+|----------|-------------------------------------------|------------------------------------------------|
+| `invite` | `channel_id`, `member_limit` (по умолч. 1) | Персональную одноразовую ссылку + кнопку «Войти» |
+| `file`   | `path` (относительно папки с `bot.py`)      | Файл документом в чат                           |
+| `link`   | `url` (http/https), `caption` (необяз.)     | Сообщение с кнопкой-ссылкой                     |
+
+Ограничения: `id` — латиница/цифры/`_`/`-`, до 32 символов; `price` — целое число больше 0.
+
+### Как подключить закрытый канал (`kind: "invite"`)
+
+1. Создай канал (или используй существующий) и добавь туда **бота-администратором** с правом
+   «Приглашать пользователей» (Invite Users via Link).
+2. Узнай `channel_id` (начинается с `-100…`): перешли любой пост из канала боту вроде
+   `@getidsbot` / `@JsonDumpBot` или посмотри через Telegram-клиент с ID-режимом.
+3. Впиши `channel_id` в товар. Всё — после каждой оплаты бот создаёт новую ссылку с лимитом 1.
+
+## Проверка оплаты без траты денег
+
+- Самый простой способ: поставь тестовому товару цену `1` ⭐, купи его сам, убедись, что пришла выдача,
+  а затем сделай возврат: `/stats` → скопируй `charge_id` → `/refund <charge_id>`. Stars вернутся на баланс.
+- Также в Telegram есть тестовая среда для ботов, где Stars-платежи можно гонять без реальных звёзд
+  (см. `core.telegram.org/bots/features#testing-your-bot`).
+
+## Админ-команды
+
+| Команда | Что делает |
+|---|---|
+| `/stats` | Продажи, заработок, чистыми, за 24 часа, последние 5 заказов с `charge_id` |
+| `/refund <charge_id>` | Возврат Stars покупателю через `refundStarPayment`, отметка в базе, уведомление покупателю |
+
+`charge_id` также приходит в уведомлении о каждой продаже.
+
+## Как здесь зарабатывают (и что важно знать)
+
+- Бот **не может** получать Stars «просто так»: по правилам Telegram продавать через бота можно
+  только **цифровые товары и услуги** и только за Stars (`XTR`). Физические товары/услуги — нельзя.
+- Оплаченные Stars копятся на балансе бота. Владелец может вывести их в TON через
+  [Fragment](https://fragment.com) — по правилам Telegram вывод становится доступен через 21 день после покупки —
+  либо потратить на Telegram Ads. Для вывода включи двухфакторную защиту аккаунта-владельца бота.
+- Перед запуском рекламы убедись, что у тебя есть реальный продукт: закрытый канал с регулярным
+  контентом, гайды/шаблоны, подписка на обновления, доступ к сервису. Бот — это касса;
+  продаёт продукт.
+
+## Что продавать, чтобы покупали
+
+1. **Закрытый канал/чат по подписке** — самый стабильный вариант: юзер платит Stars за вход по одноразовой ссылке.
+2. **Пакеты гайдов и шаблонов** — файлы с понятной ценностью (пресеты, промпты, таблицы, чек-листы).
+3. **Доступ к сервису** — бот выдаёт персональную ссылку/ключ/инвайт (Mini App, бот-помощник, приватный ресурс).
+4. **Микро-цены для импульсных покупок** — 30–150 ⭐: дешевле чашки кофе, решение конкретной боли.
+5. **Deep-link для трафика**: `t.me/твой_бот?start=p_<id_товара>` — кидай ссылку на конкретный товар
+   в описании канала, комментариях, сторис.
+
+## Структура проекта
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/star-forge1/star-forge-bot.git
-git branch -M main
-git push -uf origin main
+bot.py            — бот-магазин (хендлеры, оплата, выдача, админка) + запуск веб-сервера игры
+game.py           — вся логика игры «Звёздная Кузница» (баланс, ларцы, задания, престиж)
+webapp.py         — веб-сервер мини-приложения: статика, JSON API, проверка initData, счета Stars
+webapp/           — фронтенд мини-приложения (index.html, style.css, app.js), без зависимостей
+Dockerfile            — образ для Render: один сервис запускает бота и веб-сервер игры
+render.yaml           — Blueprint Render (web-сервис, диск /data, healthcheck)
+.gitlab-ci.yml        — GitLab CI: линт, тесты, проверка JS, smoke, деплой по хуку Render
+tests/                — автотесты (pytest): баланс, античит, API, оплата
+products.json     — каталог товаров магазина (редактируй под себя)
+files/            — файлы для товаров kind=file
+.env              — секреты (создать из .env.example, в git не коммитить)
+shop.db           — база SQLite: заказы магазина + таблицы game_* (создаётся автоматически)
+requirements.txt  — зависимости (aiogram 3, aiohttp)
+requirements-dev.txt — pytest, pytest-asyncio, ruff для локальной проверки и CI
 ```
 
-## Integrate with your tools
+## 🎮 Мини-приложение «Звёздная Кузница»
 
-* [Set up project integrations](https://gitlab.com/star-forge1/star-forge-bot/-/settings/integrations)
+Внутри бота — уникальная игра-тапалка (Telegram Mini App) с монетизацией за Telegram Stars.
 
-## Collaborate with your team
+- 🔨 **Кузница**: тапай по наковальне — получай пыль 💨. Лови бегунок в золотой дуге — крит ×2 и больше жара.
+  Жар до 100% включает **Пекло**: 8 секунд ударов без энергии и ×5 к пыли. На арене периодически
+  прилетают **метеоры ☄️** — успей поймать: пыль, +10 энергии и жар.
+- ⚒️ **Прокачка**: Молот (сила удара), Горнило (пассивный доход, копится даже офлайн до 8 часов),
+  Наковальня (ширина зоны крита и множитель), Меха (макс. энергия и её восстановление).
+  **Сверхновая 🌠** — престиж: сбрасывает пыль и улучшения за заход, даёт Тёмную материю (+10% ко всей пыли за единицу навсегда).
+- 🎁 **Ларцы**: 12 коллекционных артефактов 4 редкостей; повторы повышают уровень (до 5), после — компенсация искрами.
+- 📜 **12 заданий** с наградой искрами ✨, **ежедневный дар** (серия дней), **Зал славы** 🏆.
+- ⭐ **Покупки за Telegram Stars**: наборы искр, ларцы, «Благословение Кузнеца» (навсегда ×2 к пыли и +25 энергии),
+  «Двойной жар» (×2 на 24 ч) и «Полный заряд» энергии. Оплата — через `openInvoice` прямо в Mini App,
+  начисление — в обработчике `successful_payment` (идемпотентно по `charge_id`, с уведомлением админам и `/refund`).
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+### Как включить игру в Telegram
 
-## Test and Deploy
+Игра — это веб-приложение. Telegram открывает Mini App только по **HTTPS**-адресу, поэтому
+локальный сервер (`WEB_HOST:WEB_PORT`, по умолчанию `127.0.0.1:8080`) нужно опубликовать через туннель:
 
-Use the built-in continuous integration in GitLab.
+1. Запусти бота: `python bot.py` — вместе с polling поднимется и веб-сервер игры на `WEB_PORT`.
+2. Прокинь HTTPS-туннель на этот порт, например:
+   - [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/):
+     `cloudflared tunnel --url http://localhost:8080` → получишь `https://что-то.trycloudflare.com`;
+   - или `ngrok http 8080` → `https://что-то.ngrok-free.app`.
+3. Впиши этот адрес в `.env` как `WEBAPP_URL=https://...` и перезапусти `python bot.py`.
+   Бот выставит кнопку меню WebApp и кнопки `/game` / «🎮 Звёздная Кузница — играть» в меню.
+   Deep-link: `t.me/твой_бот?start=game`.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+> Постоянный туннель/домен надёжнее: бесплатные ссылки cloudflared/ngrok меняют адрес при перезапуске,
+> а `WEBAPP_URL` должен совпадать с адресом, на котором открыта страница (иначе Telegram не передаст initData).
 
-***
+### Локальная отладка в браузере (без Telegram)
 
-# Editing this README
+```powershell
+$env:DEV_MODE="1"; python webapp.py
+# открыть: http://localhost:8080/?dev=1
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+В `DEV_MODE=1` сервер принимает заголовок `X-Dev-User: <id>` (клиент шлёт его из `?dev=<id>`),
+а `/api/dev/reset` сбрасывает прогресс. В продакшене `DEV_MODE` должен быть `0`/пуст — тогда
+любой запрос без валидной подписи Telegram `initData` получает 401. Мини-приложение при этом
+работает с тем же `bot.py`: `python webapp.py` нужен только для вёрстки.
 
-## Suggestions for a good README
+### API мини-приложения (кратко)
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+| Метод | Путь | Назначение |
+|---|---|---|
+| GET | `/api/state` | Полное состояние игрока (конфиг, задания, дропы, офлайн-доход) |
+| POST | `/api/tap` | Батч ударов `{taps, crits}` (до 50 за запрос), компактный ответ |
+| POST | `/api/upgrade` | Купить улучшение `{key}` |
+| POST | `/api/meteor` | Поймать метеор |
+| POST | `/api/chest` | Открыть ларец за искры `{chest}` |
+| POST | `/api/refill` | Восстановить энергию за 40 ✨ |
+| POST | `/api/quest` | Забрать награду задания `{id}` |
+| POST | `/api/daily` | Ежедневный дар |
+| POST | `/api/prestige` | Сверхновая |
+| POST | `/api/drops/seen` | Отметить показанные дропы |
+| POST | `/api/invoice` | Создать ссылку-счёт Stars для набора `{pack}` |
+| GET | `/api/leaderboard` | Зал славы |
+| GET | `/healthz` | Проверка живости сервера |
 
-## Name
-Choose a self-explaining name for your project.
+### Античит: что проверяет сервер
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Клиенту не верим ни в чём важном — весь прогресс, валюты и покупки считает сервер (`game.py`).
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+- **Удары** — сервер сам решает, сколько ударов реально было:
+  - токен-бакет на игрока: 35 ударов/с, запас 40 (честный «залп» по энергии проходит, автокликер 1000/с — нет);
+  - энергия, регенерация, Пекло и жар пересчитываются сервером;
+  - клиентские `crits` проверяются на правдоподобие: ожидаемая доля критов = (окно / период кольца) × (зона / 360°);
+    завышение сверх этого отбрасывается, не больше `taps`;
+  - за раз принимается не более 50 ударов, некорректные значения (строки, словари, отрицательные) — 400.
+- **Запросы** — 40 запросов/с на игрока и лимит на IP, тело запроса ≤ 4 КБ, иначе 413/429.
+- **Авторизация** — подпись Telegram `initData` (HMAC-SHA256 по токену бота) с ограничением `auth_date` в 24 часа;
+  без неё — 401. `DEV_MODE` на проде выключен, `/api/dev/reset` там отвечает 400.
+- **Ларцы** — кулдаун 2 с между открытиями, награда выбирается только на сервере.
+- **Платежи** — сумма и payload сверяются в пре-чекауте `pre_checkout_query`, начисление идемпотентно по `charge_id`
+  (повторный апдейт ничего не дублирует), каждая продажа пишется в `purchases` с флагом доставки.
+- **Сброс/читерство через время** — перемотка локальных часов и отрицательные значения сервер игнорирует:
+  время берётся только с сервера.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Проверить самому:
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest          # 13 тестов: баланс, античит, API, оплата
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## Деплой на Render через GitLab
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Один Docker-сервис на Render запускает и бота (long polling), и веб-сервер Mini App на `$PORT`.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### 1. Выложить код в GitLab
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```powershell
+git init
+git add .
+git commit -m "Звёздная Кузница: бот + мини-приложение"
+git remote add origin https://gitlab.com/<логин>/<проект>.git
+git push -u origin main
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+`shop.db`, `.env` и `__pycache__` в `.gitignore`, так что секреты и локальная база не уедут в репозиторий.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+### 2. Сервис на Render
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+**Вариант А — Blueprint (проще):** Render → **New → Blueprint** → выбери GitLab-репозиторий.
+Он прочитает `render.yaml` и создаст web-сервис `star-forge-bot` с диском `/data` и healthcheck `/healthz`.
 
-## License
-For open source projects, say how it is licensed.
+**Вариант Б — вручную:** **New → Web Service** → репозиторий из GitLab → Runtime **Docker** →
+Health Check Path `/healthz` → **Add Disk**: Name `forge-data`, Mount Path `/data`, 1 GB.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### 3. Переменные окружения Render
+
+| Переменная | Значение |
+|---|---|
+| `BOT_TOKEN` | токен от @BotFather |
+| `ADMIN_IDS` | твой Telegram ID (можно несколько через запятую) |
+| `ADMIN_CONTACT` | `@username` для раздела «Помощь» |
+| `WEBAPP_URL` | `https://<имя-сервиса>.onrender.com` (ровно так, без слэша) |
+| `DEV_MODE` | `0` |
+| `WEB_HOST` | `0.0.0.0` |
+| `DATA_DIR` | `/data` (уже задан в `render.yaml`) |
+
+После первого деплоя скопируй публичный адрес сервиса, вставь его в `WEBAPP_URL` и сделай **Manual Deploy →
+Clear build cache & deploy** — бот выставит кнопку меню WebApp. Telegram откроет игру по `https://...onrender.com`.
+
+### 4. Автодеплой из GitLab CI
+
+В Render: **Settings → Deploy Hook** → скопируй URL. В GitLab: **Settings → CI/CD → Variables** →
+`RENDER_DEPLOY_HOOK_URL` (Masked). Пайплайн в `.gitlab-ci.yml`:
+
+1. `py:lint` — ruff + `py_compile`;
+2. `py:tests` — `python -m pytest`;
+3. `js:check` — `node --check webapp/app.js` и проверка, что в `webapp/` нет эмодзи;
+4. `deploy:render` — POST на Deploy Hook (только на основной ветке).
+
+Дополнительно можно задать `RENDER_SERVICE_URL=https://<имя>.onrender.com` — тогда после деплоя
+job `smoke:prod` пингует `/healthz`.
+
+> На бесплатном плане Render сервис засыпает без трафика и **не поддерживает диск** — база будет
+> теряться при рестарте. Для реальных продаж нужен план Starter (или внешняя БД). Если базы нет —
+> первым покупателям выдавай товары вручную, а для игры прогресс просто обнулится.
+> `WEBAPP_URL` должен совпадать с адресом страницы (`onrender.com`), иначе Telegram не передаст `initData`.
+
+## Запуск 24/7
+
+- **Windows (просто и быстро):** запусти `python bot.py` в отдельном окне или повесь на «Планировщик задач»
+  с триггером «При запуске компьютера».
+- **VPS / сервер (надёжнее):** любой Linux VPS с Python 3.10+, `systemd`-юнит:
+
+  ```ini
+  [Unit]
+  Description=Stars Shop Bot
+  After=network.target
+
+  [Service]
+  WorkingDirectory=/opt/stars-shop
+  ExecStart=/usr/bin/python3 /opt/stars-shop/bot.py
+  Restart=always
+  RestartSec=5
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+  Затем `systemctl enable --now stars-shop`. Базу `shop.db` периодически бэкапь.

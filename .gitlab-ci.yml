@@ -1,0 +1,75 @@
+# Пайплайн GitLab: проверки, затем деплой на Render через Deploy Hook.
+#
+# Переменные CI/CD (Settings → CI/CD → Variables):
+#   RENDER_DEPLOY_HOOK_URL  — Deploy Hook из Render (обязательно, masked);
+#   RENDER_SERVICE_URL      — публичный HTTPS-адрес сервиса (smoke-тест /healthz).
+#
+# Ручной запуск деплоя: CI/CD → Run pipeline с переменной DEPLOY=1.
+
+stages:
+  - test
+  - deploy
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG
+    - if: $DEPLOY == "1"
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  BOT_TOKEN: "123456:TEST_TOKEN_abcdef"
+  ADMIN_IDS: "42"
+  DATA_DIR: "$CI_PROJECT_DIR/.data"
+  PYTHONIOENCODING: "utf-8"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG-pip"
+  paths:
+    - .cache/pip
+
+py:lint:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - pip install --cache-dir .cache/pip --no-input -r requirements-dev.txt
+    - ruff check --select E,F,W --ignore E501 bot.py game.py webapp.py tests
+    - python -m py_compile bot.py game.py webapp.py
+
+py:tests:
+  stage: test
+  image: python:3.13-slim
+  script:
+    - pip install --cache-dir .cache/pip --no-input -r requirements-dev.txt
+    - python -m pytest
+
+js:check:
+  stage: test
+  image: node:22-alpine
+  script:
+    - node --check webapp/app.js
+    - |
+      if grep -nP '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]' webapp/app.js webapp/index.html webapp/style.css; then
+        echo "Найдены emoji — в мини-приложении только SVG-спрайт"; exit 1
+      fi
+
+smoke:prod:
+  stage: deploy
+  needs: []
+  image: curlimages/curl:8.10.1
+  rules:
+    - if: $RENDER_SERVICE_URL
+  script:
+    - curl -fsS --max-time 20 "$RENDER_SERVICE_URL/healthz"
+
+deploy:render:
+  stage: deploy
+  needs: ["py:lint", "py:tests", "js:check"]
+  image: curlimages/curl:8.10.1
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RENDER_DEPLOY_HOOK_URL
+    - if: $DEPLOY == "1" && $RENDER_DEPLOY_HOOK_URL
+  script:
+    - curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+    - echo "Деплой на Render запущен."
