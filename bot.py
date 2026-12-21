@@ -370,19 +370,19 @@ def parse_payload(payload: str | None) -> str | None:
 
 def catalog_text() -> str:
     if not PRODUCTS:
-        return "🛍 <b>Каталог</b>\n\nПока пусто — товары скоро появятся 👀"
-    lines = ["🛍 <b>Каталог</b>", ""]
+        return " <b>Каталог</b>\n\nПока пусто — товары скоро появятся "
+    lines = [" <b>Каталог</b>", ""]
     for product in PRODUCTS.values():
-        lines.append(f"• <b>{esc(product.title)}</b> — {fmt_stars(product.price)} ⭐")
+        lines.append(f"• <b>{esc(product.title)}</b> — {fmt_stars(product.price)} ")
     lines += ["", "Нажми на товар, чтобы посмотреть описание и купить."]
     return "\n".join(lines)
 
 
 def product_text(product: Product) -> str:
     return (
-        f"⭐ <b>{esc(product.title)}</b>\n\n"
+        f" <b>{esc(product.title)}</b>\n\n"
         f"{esc(product.description)}\n\n"
-        f"💳 Цена: <b>{fmt_stars(product.price)} ⭐</b>\n"
+        f" Цена: <b>{fmt_stars(product.price)} </b>\n"
         f"<i>Оплата проходит прямо в Telegram через Stars. Нажимая «Купить», "
         f"ты соглашаешься с условиями (/terms).</i>"
     )
@@ -395,10 +395,10 @@ def product_text(product: Product) -> str:
 
 def main_menu_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="🎮 Звёздная Кузница — играть", callback_data="game")
-    kb.button(text="🛍 Каталог", callback_data="catalog")
-    kb.button(text="🧾 Мои покупки", callback_data="purchases")
-    kb.button(text="❓ Помощь", callback_data="help")
+    kb.button(text=" Звёздная Кузница — играть", callback_data="game")
+    kb.button(text=" Каталог", callback_data="catalog")
+    kb.button(text=" Мои покупки", callback_data="purchases")
+    kb.button(text=" Помощь", callback_data="help")
     kb.adjust(1, 2)
     return kb.as_markup()
 
@@ -406,25 +406,25 @@ def main_menu_kb() -> InlineKeyboardMarkup:
 def game_kb(with_menu: bool = False) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     if WEBAPP_URL:
-        rows.append([InlineKeyboardButton(text="🎮 Играть в «Звёздную Кузницу»", web_app=WebAppInfo(url=WEBAPP_URL))])
+        rows.append([InlineKeyboardButton(text=" Играть в «Звёздную Кузницу»", web_app=WebAppInfo(url=WEBAPP_URL))])
     if with_menu:
-        rows.append([InlineKeyboardButton(text="⬅️ В меню", callback_data="menu")])
+        rows.append([InlineKeyboardButton(text=" В меню", callback_data="menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
 def game_text() -> str:
     text = (
-        "🎮 <b>Звёздная Кузница</b> — космическая игра-тапалка прямо в Telegram!\n\n"
-        "🔨 Куй звёзды на наковальне, лови идеальные удары и входи в <b>Пекло ×5</b>.\n"
-        "⚒️ Прокачивай Молот, Горнило, Наковальню и Меха — горнило работает, даже пока тебя нет.\n"
-        "🎁 Открывай ларцы за искры ✨ и собирай 12 уникальных артефактов.\n"
-        "🌠 Совершай Сверхновые, лови метеоры и поднимайся в Зале славы.\n\n"
+        " <b>Звёздная Кузница</b> — космическая игра-тапалка прямо в Telegram!\n\n"
+        " Куй звёзды на наковальне, лови идеальные удары и входи в <b>Пекло ×5</b>.\n"
+        " Прокачивай Молот, Горнило, Наковальню и Меха — горнило работает, даже пока тебя нет.\n"
+        " Открывай ларцы за искры  и собирай 12 уникальных артефактов.\n"
+        " Совершай Сверхновые, лови метеоры и поднимайся в Зале славы.\n\n"
     )
     if WEBAPP_URL:
-        text += "Жми кнопку и открывай игру 👇"
+        text += "Жми кнопку и открывай игру "
     else:
         text += (
-            "⚠️ Игра ещё не подключена: администратору нужно указать <code>WEBAPP_URL</code> "
+            " Игра ещё не подключена: администратору нужно указать <code>WEBAPP_URL</code> "
             "(HTTPS-адрес игрового сервера) в <code>.env</code> и перезапустить бота.\n"
             "Сервер игры запускается автоматически вместе с ботом на порту <code>WEB_PORT</code>."
         )
@@ -435,19 +435,19 @@ def catalog_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for product in PRODUCTS.values():
         kb.button(
-            text=f"{product.title} · {fmt_stars(product.price)} ⭐",
+            text=f"{product.title} · {fmt_stars(product.price)} ",
             callback_data=f"product:{product.id}",
         )
-    kb.button(text="⬅️ В меню", callback_data="menu")
+    kb.button(text=" В меню", callback_data="menu")
     kb.adjust(1)
     return kb.as_markup()
 
 
 def product_kb(product: Product) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text=f"Купить за {fmt_stars(product.price)} ⭐", callback_data=f"buy:{product.id}")
-    kb.button(text="📜 Условия покупки", callback_data="terms")
-    kb.button(text="⬅️ В каталог", callback_data="catalog")
+    kb.button(text=f"Купить за {fmt_stars(product.price)} ", callback_data=f"buy:{product.id}")
+    kb.button(text=" Условия покупки", callback_data="terms")
+    kb.button(text=" В каталог", callback_data="catalog")
     kb.adjust(1)
     return kb.as_markup()
 
@@ -455,7 +455,7 @@ def product_kb(product: Product) -> InlineKeyboardMarkup:
 def terms_text() -> str:
     contact = ADMIN_CONTACT or "администратор бота"
     return (
-        "📜 <b>Условия использования</b>\n\n"
+        " <b>Условия использования</b>\n\n"
         "1. Бот продаёт цифровые товары и услуги (доступы, файлы, ссылки) за Telegram Stars.\n"
         "2. Товар считается доставленным в момент отправки ботом файла, ссылки или доступа в чат покупателя.\n"
         "3. После доставки цифровой товар обмену не подлежит. Если товар не пришёл или не работает — "
@@ -469,10 +469,10 @@ def terms_text() -> str:
 def support_text() -> str:
     contact = ADMIN_CONTACT or "администратору бота"
     return (
-        "🛟 <b>Поддержка</b>\n\n"
+        " <b>Поддержка</b>\n\n"
         f"По любым вопросам о работе бота и заказах пиши: {esc(contact)}.\n\n"
         "• Товар не пришёл после оплаты — напиши нам, выдадим вручную или вернём Stars.\n"
-        "• Нужен возврат — используй /paysupport или раздел «🧾 Мои покупки».\n"
+        "• Нужен возврат — используй /paysupport или раздел « Мои покупки».\n"
         "• Условия покупки — /terms.\n\n"
         "<i>Поддержка Telegram не разбирает споры по покупкам внутри ботов — "
         "это делает продавец.</i>"
@@ -482,10 +482,10 @@ def support_text() -> str:
 def pay_support_text() -> str:
     contact = ADMIN_CONTACT or "администратору бота"
     return (
-        "💳 <b>Поддержка по платежам</b>\n\n"
+        " <b>Поддержка по платежам</b>\n\n"
         "Все оплаты проходят через Telegram Stars. Если товар не пришёл, пришёл с ошибкой "
         "или ты хочешь вернуть Stars:\n\n"
-        f"1. Напиши {esc(contact)} и укажи номер заказа из «🧾 Мои покупки».\n"
+        f"1. Напиши {esc(contact)} и укажи номер заказа из « Мои покупки».\n"
         "2. Мы проверим оплату и либо выдадим товар, либо оформим возврат Stars на твой баланс.\n\n"
         "Возврат оформляется через Telegram Payments API и приходит на баланс Stars покупателя."
     )
@@ -493,25 +493,25 @@ def pay_support_text() -> str:
 
 def welcome_text() -> str:
     return (
-        "⭐ <b>Магазин за Telegram Stars</b>\n\n"
+        " <b>Магазин за Telegram Stars</b>\n\n"
         "Здесь цифровые товары и доступы оплачиваются в один тап — "
         "прямо в Telegram, без карт и сторонних сайтов.\n\n"
-        "🎮 А ещё внутри — игра <b>«Звёздная Кузница»</b>: куй звёзды, собирай артефакты "
-        "и взлетай к Сверхновой. Жми кнопку ниже 👇"
+        " А ещё внутри — игра <b>«Звёздная Кузница»</b>: куй звёзды, собирай артефакты "
+        "и взлетай к Сверхновой. Жми кнопку ниже "
     )
 
 
 def help_text() -> str:
     contact = ADMIN_CONTACT or "администратору бота"
     return (
-        "❓ <b>Помощь</b>\n\n"
+        " <b>Помощь</b>\n\n"
         "• Оплата идёт через <b>Telegram Stars</b> — внутреннюю валюту Telegram, карта не нужна.\n"
         "• После оплаты товар или доступ приходит в этот чат автоматически.\n"
         "• Ссылка-приглашение в закрытый канал — персональная и одноразовая, никому её не пересылай.\n"
-        "• Все свои заказы можно заново открыть в разделе «🧾 Мои покупки».\n"
+        "• Все свои заказы можно заново открыть в разделе « Мои покупки».\n"
         "• Возврат или проблема с оплатой — /paysupport, другие вопросы — /support.\n"
         "• Условия покупки — /terms.\n"
-        "• 🎮 Игра «Звёздная Кузница» — /game: искры, ларцы и бусты покупаются за Telegram Stars "
+        "•  Игра «Звёздная Кузница» — /game: искры, ларцы и бусты покупаются за Telegram Stars "
         "и зачисляются мгновенно.\n"
         f"• Вопросы, проблемы с заказом или возврат — напиши {esc(contact)}."
     )
@@ -521,26 +521,26 @@ def purchases_view(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
     rows = get_user_purchases(user_id)
     kb = InlineKeyboardBuilder()
     if not rows:
-        text = "🧾 <b>Мои покупки</b>\n\nПока пусто. Загляни в каталог — там всё самое интересное 😉"
+        text = " <b>Мои покупки</b>\n\nПока пусто. Загляни в каталог — там всё самое интересное "
     else:
-        lines = ["🧾 <b>Мои покупки</b>", ""]
+        lines = [" <b>Мои покупки</b>", ""]
         for index, row in enumerate(rows, 1):
             date = time.strftime("%d.%m.%Y %H:%M", time.localtime(row["created_at"]))
-            status = "↩️ возврат" if row["refunded"] else "✅"
+            status = " возврат" if row["refunded"] else ""
             lines.append(
                 f"{index}. <b>{esc(row['product_title'])}</b> — "
-                f"{fmt_stars(row['amount'])} ⭐ · {date} {status} · заказ №{row['id']}"
+                f"{fmt_stars(row['amount'])}  · {date} {status} · заказ №{row['id']}"
             )
             if not row["refunded"] and row["product_id"] in PRODUCTS:
                 kb.button(
-                    text=f"📦 Получить: {truncate(row['product_title'], 24)}",
+                    text=f" Получить: {truncate(row['product_title'], 24)}",
                     callback_data=f"redeliver:{row['id']}",
                 )
         lines += ["", "Нажми на кнопку, чтобы получить товар повторно."]
         text = "\n".join(lines)
 
-    kb.button(text="🛍 В каталог", callback_data="catalog")
-    kb.button(text="⬅️ В меню", callback_data="menu")
+    kb.button(text=" В каталог", callback_data="catalog")
+    kb.button(text=" В меню", callback_data="menu")
     kb.adjust(1)
     return text, kb.as_markup()
 
@@ -549,20 +549,20 @@ def build_stats_text() -> str:
     stats = get_stats()
     recent = get_recent_purchases()
     lines = [
-        "📊 <b>Статистика магазина</b>",
+        " <b>Статистика магазина</b>",
         "",
         f"Продаж: <b>{stats['count']}</b> (возвратов: {stats['refunds']})",
-        f"Заработано всего: <b>{fmt_stars(stats['total'])} ⭐</b>",
-        f"Чистыми (без возвратов): <b>{fmt_stars(stats['net'])} ⭐</b>",
-        f"За 24 часа: <b>{stats['day_count']}</b> продаж · {fmt_stars(stats['day_total'])} ⭐",
+        f"Заработано всего: <b>{fmt_stars(stats['total'])} </b>",
+        f"Чистыми (без возвратов): <b>{fmt_stars(stats['net'])} </b>",
+        f"За 24 часа: <b>{stats['day_count']}</b> продаж · {fmt_stars(stats['day_total'])} ",
     ]
     if recent:
-        lines += ["", "🧾 <b>Последние продажи</b>"]
+        lines += ["", " <b>Последние продажи</b>"]
         for row in recent:
             date = time.strftime("%d.%m %H:%M", time.localtime(row["created_at"]))
-            delivered = "" if row["delivered"] or row["refunded"] else " ⚠️"
+            delivered = "" if row["delivered"] or row["refunded"] else " "
             lines.append(
-                f"• {date} — {esc(row['product_title'])} — {fmt_stars(row['amount'])} ⭐ "
+                f"• {date} — {esc(row['product_title'])} — {fmt_stars(row['amount'])}  "
                 f"— <code>{esc(row['charge_id'])}</code>{delivered}"
             )
         lines += ["", "Возврат: <code>/refund &lt;charge_id&gt;</code>"]
@@ -585,13 +585,13 @@ async def deliver(bot: Bot, user_id: int, product: Product) -> None:
             name=f"shop-{user_id}"[:32],
         )
         kb = InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🚪 Войти в закрытый канал", url=link.invite_link)]]
+            inline_keyboard=[[InlineKeyboardButton(text=" Войти в закрытый канал", url=link.invite_link)]]
         )
         await bot.send_message(
             user_id,
-            f"✅ <b>Оплата получена!</b>\n\n"
-            f"📦 <b>{esc(product.title)}</b>\n\n"
-            f"🔑 Твоя персональная ссылка для входа:\n{esc(link.invite_link)}\n\n"
+            f" <b>Оплата получена!</b>\n\n"
+            f" <b>{esc(product.title)}</b>\n\n"
+            f" Твоя персональная ссылка для входа:\n{esc(link.invite_link)}\n\n"
             f"<i>Ссылка одноразовая — не пересылай её другим.</i>",
             reply_markup=kb,
         )
@@ -603,8 +603,8 @@ async def deliver(bot: Bot, user_id: int, product: Product) -> None:
             user_id,
             FSInputFile(file_path),
             caption=(
-                f"✅ <b>Оплата получена!</b>\n\n"
-                f"📦 <b>{esc(product.title)}</b>\n\n"
+                f" <b>Оплата получена!</b>\n\n"
+                f" <b>{esc(product.title)}</b>\n\n"
                 f"Файл — во вложении. Спасибо за покупку!"
             ),
         )
@@ -612,12 +612,12 @@ async def deliver(bot: Bot, user_id: int, product: Product) -> None:
         if not product.url:
             raise ValueError("url не настроен")
         kb = InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🔗 Открыть доступ", url=product.url)]]
+            inline_keyboard=[[InlineKeyboardButton(text=" Открыть доступ", url=product.url)]]
         )
         await bot.send_message(
             user_id,
-            f"✅ <b>Оплата получена!</b>\n\n"
-            f"📦 <b>{esc(product.title)}</b>\n\n"
+            f" <b>Оплата получена!</b>\n\n"
+            f" <b>{esc(product.title)}</b>\n\n"
             f"{esc(product.caption or 'Твой доступ готов — жми кнопку ниже:')}",
             reply_markup=kb,
         )
@@ -646,21 +646,21 @@ def sale_notification(
     username = f"@{customer.username}" if customer and customer.username else "без username"
     uid = customer.id if customer else 0
     if delivered:
-        head = "💰 <b>Новая продажа!</b>"
-        status = "✅ Выдача: автоматически"
+        head = " <b>Новая продажа!</b>"
+        status = " Выдача: автоматически"
     else:
-        head = "⚠️ <b>Оплата прошла, но автовыдача не удалась!</b>"
+        head = " <b>Оплата прошла, но автовыдача не удалась!</b>"
         status = (
-            f"❌ Причина: <code>{esc(truncate(error, 200))}</code>\n"
-            f"👉 Свяжись с покупателем и выдай товар вручную "
+            f" Причина: <code>{esc(truncate(error, 200))}</code>\n"
+            f" Свяжись с покупателем и выдай товар вручную "
             f"(возврат: <code>/refund {esc(charge_id)}</code>)."
         )
     return (
         f"{head}\n\n"
-        f"📦 {esc(product_title)}\n"
-        f"💳 {fmt_stars(amount)} ⭐\n"
-        f"👤 {name} ({username}) · <code>{uid}</code>\n"
-        f"🧾 <code>{esc(charge_id)}</code>\n"
+        f" {esc(product_title)}\n"
+        f" {fmt_stars(amount)} \n"
+        f" {name} ({username}) · <code>{uid}</code>\n"
+        f" <code>{esc(charge_id)}</code>\n"
         f"{status}"
     )
 
@@ -681,16 +681,16 @@ async def handle_game_payment(
             return
         logger.error("Игровой платёж с неизвестным набором: payload=%r user=%s charge=%s", payload, user.id, charge_id)
         try:
-            await message.answer("✅ Оплата получена, но набор не найден. Администратор уже уведомлён и поможет вручную.")
+            await message.answer(" Оплата получена, но набор не найден. Администратор уже уведомлён и поможет вручную.")
         except TelegramAPIError:
             pass
         await notify_admins(
             bot,
-            "⚠️ <b>Оплата игры с неизвестным набором!</b>\n\n"
+            " <b>Оплата игры с неизвестным набором!</b>\n\n"
             f"payload: <code>{esc(payload)}</code>\n"
-            f"💳 {fmt_stars(payment.total_amount)} ⭐\n"
-            f"👤 {esc(user.full_name)} · <code>{user.id}</code>\n"
-            f"🧾 <code>{esc(charge_id)}</code>\n"
+            f" {fmt_stars(payment.total_amount)} \n"
+            f" {esc(user.full_name)} · <code>{user.id}</code>\n"
+            f" <code>{esc(charge_id)}</code>\n"
             f"Возврат: <code>/refund {esc(charge_id)}</code>",
         )
         return
@@ -699,7 +699,7 @@ async def handle_game_payment(
     if not add_purchase(user.id, f"game:{pack_id}", title, payment.total_amount, charge_id):
         return  # заказ уже записан (защита от дублей)
 
-    logger.info("Игровая покупка: %s | %s ⭐ | user=%s | charge=%s", pack_id, payment.total_amount, user.id, charge_id)
+    logger.info("Игровая покупка: %s | %s  | user=%s | charge=%s", pack_id, payment.total_amount, user.id, charge_id)
 
     try:
         result = game.apply_stars_pack(user.id, pack_id)
@@ -708,7 +708,7 @@ async def handle_game_payment(
         logger.exception("Не удалось зачислить игровой набор: pack=%s user=%s charge=%s", pack_id, user.id, charge_id)
         try:
             await message.answer(
-                "✅ Оплата получена, но начислить награду автоматически не вышло. "
+                " Оплата получена, но начислить награду автоматически не вышло. "
                 "Администратор уже уведомлён и поможет вручную."
             )
         except TelegramAPIError:
@@ -730,19 +730,19 @@ async def handle_game_payment(
     kb = None
     if WEBAPP_URL:
         kb = InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🎮 Открыть игру", web_app=WebAppInfo(url=WEBAPP_URL))]]
+            inline_keyboard=[[InlineKeyboardButton(text=" Открыть игру", web_app=WebAppInfo(url=WEBAPP_URL))]]
         )
     try:
         if hasattr(message, "answer"):
             await message.answer(
-                "✅ <b>Оплата получена!</b>\n\n"
-                f"🎮 <b>Звёздная Кузница</b> · {esc(pack['name'])}\n"
+                " <b>Оплата получена!</b>\n\n"
+                f" <b>Звёздная Кузница</b> · {esc(pack['name'])}\n"
                 f"{esc(summary)}\n\n"
                 "<i>Награда уже в игре — загляни в Кузницу!</i>",
                 reply_markup=kb,
             )
         else:
-            await bot.send_message(user.id, "✅ <b>Оплата получена!</b>\n\nНаграда уже в игре — загляни в Кузницу!", reply_markup=kb)
+            await bot.send_message(user.id, " <b>Оплата получена!</b>\n\nНаграда уже в игре — загляни в Кузницу!", reply_markup=kb)
     except TelegramAPIError:
         logger.warning("Не удалось отправить подтверждение покупки пользователю %s", user.id)
     await notify_admins(
@@ -815,19 +815,19 @@ async def cmd_help(message: Message) -> None:
 
 @router.message(Command("terms"))
 async def cmd_terms(message: Message) -> None:
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В меню", callback_data="menu")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=" В меню", callback_data="menu")]])
     await message.answer(terms_text(), reply_markup=kb)
 
 
 @router.message(Command("support"))
 async def cmd_support(message: Message) -> None:
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В меню", callback_data="menu")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=" В меню", callback_data="menu")]])
     await message.answer(support_text(), reply_markup=kb)
 
 
 @router.message(Command("paysupport"))
 async def cmd_pay_support(message: Message) -> None:
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В меню", callback_data="menu")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=" В меню", callback_data="menu")]])
     await message.answer(pay_support_text(), reply_markup=kb)
 
 
@@ -862,7 +862,7 @@ async def cb_purchases(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "help")
 async def cb_help(callback: CallbackQuery) -> None:
     await callback.answer()
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⬅️ В меню", callback_data="menu")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=" В меню", callback_data="menu")]])
     await show(callback, help_text(), kb)
 
 
@@ -870,8 +870,8 @@ async def cb_help(callback: CallbackQuery) -> None:
 async def cb_terms(callback: CallbackQuery) -> None:
     await callback.answer()
     kb = InlineKeyboardBuilder()
-    kb.button(text="⬅️ В каталог", callback_data="catalog")
-    kb.button(text="⬅️ В меню", callback_data="menu")
+    kb.button(text=" В каталог", callback_data="catalog")
+    kb.button(text=" В меню", callback_data="menu")
     kb.adjust(2)
     await show(callback, terms_text(), kb.as_markup())
 
@@ -910,7 +910,7 @@ async def cb_buy(callback: CallbackQuery, bot: Bot) -> None:
         try:
             await bot.send_message(
                 callback.from_user.id,
-                "Не получилось выставить счёт. Попробуй ещё раз чуть позже 🙏",
+                "Не получилось выставить счёт. Попробуй ещё раз чуть позже ",
             )
         except TelegramAPIError:
             pass
@@ -969,15 +969,15 @@ async def on_successful_payment(message: Message, bot: Bot) -> None:
             payment.invoice_payload, payment.total_amount, user.id, charge_id,
         )
         await message.answer(
-            "✅ Оплата получена! Администратор уже уведомлён и выдаст заказ вручную в ближайшее время."
+            " Оплата получена! Администратор уже уведомлён и выдаст заказ вручную в ближайшее время."
         )
         await notify_admins(
             bot,
-            f"⚠️ <b>Оплата получена, но товар не найден!</b>\n\n"
+            f" <b>Оплата получена, но товар не найден!</b>\n\n"
             f"payload: <code>{esc(payment.invoice_payload)}</code>\n"
-            f"💳 {fmt_stars(payment.total_amount)} ⭐\n"
-            f"👤 {esc(user.full_name)} · <code>{user.id}</code>\n"
-            f"🧾 <code>{esc(charge_id)}</code>\n"
+            f" {fmt_stars(payment.total_amount)} \n"
+            f" {esc(user.full_name)} · <code>{user.id}</code>\n"
+            f" <code>{esc(charge_id)}</code>\n"
             f"Возврат: <code>/refund {esc(charge_id)}</code>",
         )
         return
@@ -985,7 +985,7 @@ async def on_successful_payment(message: Message, bot: Bot) -> None:
     if not add_purchase(user.id, product.id, product.title, payment.total_amount, charge_id):
         return
 
-    logger.info("Продажа: %s | %s ⭐ | user=%s | charge=%s", product.id, payment.total_amount, user.id, charge_id)
+    logger.info("Продажа: %s | %s  | user=%s | charge=%s", product.id, payment.total_amount, user.id, charge_id)
 
     try:
         await deliver(bot, user.id, product)
@@ -994,7 +994,7 @@ async def on_successful_payment(message: Message, bot: Bot) -> None:
         try:
             await bot.send_message(
                 user.id,
-                "✅ Оплата получена, но при автовыдаче что-то пошло не так. "
+                " Оплата получена, но при автовыдаче что-то пошло не так. "
                 "Администратор уже уведомлён и выдаст заказ вручную в ближайшее время.",
             )
         except TelegramAPIError:
@@ -1057,10 +1057,10 @@ async def cb_redeliver(callback: CallbackQuery, bot: Bot) -> None:
             pass
         await notify_admins(
             bot,
-            f"⚠️ <b>Не удалась повторная выдача</b>\n\n"
-            f"📦 {esc(row['product_title'])}\n"
-            f"👤 <code>{row['user_id']}</code>\n"
-            f"🧾 <code>{esc(row['charge_id'])}</code>\n"
+            f" <b>Не удалась повторная выдача</b>\n\n"
+            f" {esc(row['product_title'])}\n"
+            f" <code>{row['user_id']}</code>\n"
+            f" <code>{esc(row['charge_id'])}</code>\n"
             f"Ошибка: <code>{esc(truncate(str(exc), 200))}</code>",
         )
 
@@ -1103,13 +1103,13 @@ async def cmd_refund(message: Message, command: CommandObject, bot: Bot) -> None
 
     mark_refunded(charge_id)
     await message.answer(
-        f"↩️ Возврат {fmt_stars(row['amount'])} ⭐ пользователю <code>{row['user_id']}</code> выполнен."
+        f" Возврат {fmt_stars(row['amount'])}  пользователю <code>{row['user_id']}</code> выполнен."
     )
     try:
         await bot.send_message(
             row["user_id"],
-            f"↩️ Возврат по заказу «{esc(row['product_title'])}» выполнен. "
-            f"{fmt_stars(row['amount'])} ⭐ вернулись на твой баланс.",
+            f" Возврат по заказу «{esc(row['product_title'])}» выполнен. "
+            f"{fmt_stars(row['amount'])}  вернулись на твой баланс.",
         )
     except TelegramAPIError:
         pass
@@ -1117,7 +1117,7 @@ async def cmd_refund(message: Message, command: CommandObject, bot: Bot) -> None
 
 @router.message()
 async def on_other(message: Message) -> None:
-    await message.answer("Я понимаю кнопки и команды 🙂 Нажми /start, чтобы открыть меню.")
+    await message.answer("Я понимаю кнопки и команды  Нажми /start, чтобы открыть меню.")
 
 
 # ---------------------------------------------------------------------------
@@ -1125,14 +1125,14 @@ async def on_other(message: Message) -> None:
 # ---------------------------------------------------------------------------
 
 BOT_COMMANDS = [
-    BotCommand(command="start", description="🏠 Главное меню"),
-    BotCommand(command="game", description="🎮 Звёздная Кузница — играть"),
-    BotCommand(command="catalog", description="🛍 Каталог товаров"),
-    BotCommand(command="purchases", description="🧾 Мои покупки"),
-    BotCommand(command="help", description="❓ Помощь"),
-    BotCommand(command="support", description="🛟 Поддержка"),
-    BotCommand(command="paysupport", description="💳 Возврат и споры по оплате"),
-    BotCommand(command="terms", description="📜 Условия покупки"),
+    BotCommand(command="start", description=" Главное меню"),
+    BotCommand(command="game", description=" Звёздная Кузница — играть"),
+    BotCommand(command="catalog", description=" Каталог товаров"),
+    BotCommand(command="purchases", description=" Мои покупки"),
+    BotCommand(command="help", description=" Помощь"),
+    BotCommand(command="support", description=" Поддержка"),
+    BotCommand(command="paysupport", description=" Возврат и споры по оплате"),
+    BotCommand(command="terms", description=" Условия покупки"),
 ]
 
 
@@ -1177,7 +1177,7 @@ async def main() -> None:
         if WEBAPP_URL:
             try:
                 await bot.set_chat_menu_button(
-                    menu_button=MenuButtonWebApp(text="🎮 Игра", web_app=WebAppInfo(url=WEBAPP_URL))
+                    menu_button=MenuButtonWebApp(text=" Игра", web_app=WebAppInfo(url=WEBAPP_URL))
                 )
                 logger.info("Кнопка меню ведёт в «Звёздную Кузницу»: %s", WEBAPP_URL)
             except TelegramAPIError as exc:
@@ -1199,7 +1199,7 @@ async def main() -> None:
                 await asyncio.sleep(3)
                 try:
                     await bot.set_chat_menu_button(
-                        menu_button=MenuButtonWebApp(text="🎮 Игра", web_app=WebAppInfo(url=WEBAPP_URL))
+                        menu_button=MenuButtonWebApp(text=" Игра", web_app=WebAppInfo(url=WEBAPP_URL))
                     )
                     break
                 except TelegramAPIError:
