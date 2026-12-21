@@ -131,7 +131,7 @@ def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
 
 
-# --- Мини-приложение «Звёздная Кузница» ------------------------------------
+# --- Мини-приложение «Star Forge» ------------------------------------
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip().rstrip("/")
 # В облаке (Render и т.п.) порт приходит в PORT, локально — WEB_HOST/WEB_PORT.
 _cloud_port = os.getenv("PORT", "").strip()
@@ -395,7 +395,7 @@ def product_text(product: Product) -> str:
 
 def main_menu_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text=" Звёздная Кузница — играть", callback_data="game")
+    kb.button(text=" Star Forge — играть", callback_data="game")
     kb.button(text=" Каталог", callback_data="catalog")
     kb.button(text=" Мои покупки", callback_data="purchases")
     kb.button(text=" Помощь", callback_data="help")
@@ -406,7 +406,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
 def game_kb(with_menu: bool = False) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     if WEBAPP_URL:
-        rows.append([InlineKeyboardButton(text=" Играть в «Звёздную Кузницу»", web_app=WebAppInfo(url=WEBAPP_URL))])
+        rows.append([InlineKeyboardButton(text=" Играть в «Star Forge»", web_app=WebAppInfo(url=WEBAPP_URL))])
     if with_menu:
         rows.append([InlineKeyboardButton(text=" В меню", callback_data="menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
@@ -414,7 +414,7 @@ def game_kb(with_menu: bool = False) -> InlineKeyboardMarkup | None:
 
 def game_text() -> str:
     text = (
-        " <b>Звёздная Кузница</b> — космическая игра-тапалка прямо в Telegram!\n\n"
+        " <b>Star Forge</b> — космическая игра-тапалка прямо в Telegram!\n\n"
         " Куй звёзды на наковальне, лови идеальные удары и входи в <b>Пекло ×5</b>.\n"
         " Прокачивай Молот, Горнило, Наковальню и Меха — горнило работает, даже пока тебя нет.\n"
         " Открывай ларцы за искры  и собирай 12 уникальных артефактов.\n"
@@ -496,7 +496,7 @@ def welcome_text() -> str:
         " <b>Магазин за Telegram Stars</b>\n\n"
         "Здесь цифровые товары и доступы оплачиваются в один тап — "
         "прямо в Telegram, без карт и сторонних сайтов.\n\n"
-        " А ещё внутри — игра <b>«Звёздная Кузница»</b>: куй звёзды, собирай артефакты "
+        " А ещё внутри — игра <b>«Star Forge»</b>: куй звёзды, собирай артефакты "
         "и взлетай к Сверхновой. Жми кнопку ниже "
     )
 
@@ -511,7 +511,7 @@ def help_text() -> str:
         "• Все свои заказы можно заново открыть в разделе « Мои покупки».\n"
         "• Возврат или проблема с оплатой — /paysupport, другие вопросы — /support.\n"
         "• Условия покупки — /terms.\n"
-        "•  Игра «Звёздная Кузница» — /game: искры, ларцы и бусты покупаются за Telegram Stars "
+        "•  Игра «Star Forge» — /game: искры, ларцы и бусты покупаются за Telegram Stars "
         "и зачисляются мгновенно.\n"
         f"• Вопросы, проблемы с заказом или возврат — напиши {esc(contact)}."
     )
@@ -672,7 +672,7 @@ async def handle_game_payment(
     payment: Any,
     charge_id: str,
 ) -> None:
-    """Оплата набора в мини-приложении «Звёздная Кузница» (payload game:<pack_id>)."""
+    """Оплата набора в мини-приложении «Star Forge» (payload game:<pack_id>)."""
     payload = payment.invoice_payload or ""
     pack_id = payload[len(GAME_PAYLOAD_PREFIX):]
     pack = game.STARS_PACKS.get(pack_id)
@@ -736,13 +736,13 @@ async def handle_game_payment(
         if hasattr(message, "answer"):
             await message.answer(
                 " <b>Оплата получена!</b>\n\n"
-                f" <b>Звёздная Кузница</b> · {esc(pack['name'])}\n"
+                f" <b>Star Forge</b> · {esc(pack['name'])}\n"
                 f"{esc(summary)}\n\n"
-                "<i>Награда уже в игре — загляни в Кузницу!</i>",
+                "<i>Награда уже в игре — загляни в Star Forge!</i>",
                 reply_markup=kb,
             )
         else:
-            await bot.send_message(user.id, " <b>Оплата получена!</b>\n\nНаграда уже в игре — загляни в Кузницу!", reply_markup=kb)
+            await bot.send_message(user.id, " <b>Оплата получена!</b>\n\nНаграда уже в игре — загляни в Star Forge!", reply_markup=kb)
     except TelegramAPIError:
         logger.warning("Не удалось отправить подтверждение покупки пользователю %s", user.id)
     await notify_admins(
@@ -1126,7 +1126,7 @@ async def on_other(message: Message) -> None:
 
 BOT_COMMANDS = [
     BotCommand(command="start", description=" Главное меню"),
-    BotCommand(command="game", description=" Звёздная Кузница — играть"),
+    BotCommand(command="game", description=" Star Forge — играть"),
     BotCommand(command="catalog", description=" Каталог товаров"),
     BotCommand(command="purchases", description=" Мои покупки"),
     BotCommand(command="help", description=" Помощь"),
@@ -1179,12 +1179,12 @@ async def main() -> None:
                 await bot.set_chat_menu_button(
                     menu_button=MenuButtonWebApp(text=" Игра", web_app=WebAppInfo(url=WEBAPP_URL))
                 )
-                logger.info("Кнопка меню ведёт в «Звёздную Кузницу»: %s", WEBAPP_URL)
+                logger.info("Кнопка меню ведёт в «Star Forge»: %s", WEBAPP_URL)
             except TelegramAPIError as exc:
                 logger.warning("Не удалось установить кнопку меню WebApp: %s", exc)
         else:
             logger.warning(
-                "WEBAPP_URL не задан — мини-приложение «Звёздная Кузница» не откроется из Telegram. "
+                "WEBAPP_URL не задан — мини-приложение «Star Forge» не откроется из Telegram. "
                 "Укажи HTTPS-адрес в .env (см. README)."
             )
 

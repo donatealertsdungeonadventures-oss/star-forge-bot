@@ -130,7 +130,7 @@ Bot Payments API, автоматически выдаёт товар после 
 
 ```
 bot.py            — бот-магазин (хендлеры, оплата, выдача, админка) + запуск веб-сервера игры
-game.py           — вся логика игры «Звёздная Кузница» (баланс, ларцы, задания, престиж)
+game.py           — вся логика игры «Star Forge» (баланс, ларцы, задания, престиж)
 webapp.py         — веб-сервер мини-приложения: статика, JSON API, проверка initData, счета Stars
 webapp/           — фронтенд мини-приложения (index.html, style.css, app.js), без зависимостей
 Dockerfile            — образ для Render: один сервис запускает бота и веб-сервер игры
@@ -145,7 +145,7 @@ requirements.txt  — зависимости (aiogram 3, aiohttp)
 requirements-dev.txt — pytest, pytest-asyncio, ruff для локальной проверки и CI
 ```
 
-## 🎮 Мини-приложение «Звёздная Кузница»
+## 🎮 Мини-приложение «Star Forge»
 
 Внутри бота — уникальная игра-тапалка (Telegram Mini App) с монетизацией за Telegram Stars.
 
@@ -172,7 +172,7 @@ requirements-dev.txt — pytest, pytest-asyncio, ruff для локальной 
      `cloudflared tunnel --url http://localhost:8080` → получишь `https://что-то.trycloudflare.com`;
    - или `ngrok http 8080` → `https://что-то.ngrok-free.app`.
 3. Впиши этот адрес в `.env` как `WEBAPP_URL=https://...` и перезапусти `python bot.py`.
-   Бот выставит кнопку меню WebApp и кнопки `/game` / «🎮 Звёздная Кузница — играть» в меню.
+   Бот выставит кнопку меню WebApp и кнопки `/game` / «🎮 Star Forge — играть» в меню.
    Deep-link: `t.me/твой_бот?start=game`.
 
 > Постоянный туннель/домен надёжнее: бесплатные ссылки cloudflared/ngrok меняют адрес при перезапуске,
@@ -243,7 +243,7 @@ python -m pytest          # 13 тестов: баланс, античит, API, 
 ```powershell
 git init
 git add .
-git commit -m "Звёздная Кузница: бот + мини-приложение"
+git commit -m "Star Forge: бот + мини-приложение"
 git remote add origin https://gitlab.com/<логин>/<проект>.git
 git push -u origin main
 ```

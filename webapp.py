@@ -1,4 +1,4 @@
-"""Веб-сервер мини-приложения «Звёздная Кузница».
+"""Веб-сервер мини-приложения «Star Forge».
 
 Отдаёт статику из webapp/ и JSON API. Авторизация — через Telegram WebApp initData
 (проверка HMAC-SHA256 по токену бота). В DEV_MODE=1 разрешён заголовок X-Dev-User
@@ -236,7 +236,7 @@ async def handle_invoice(request: web.Request) -> web.Response:
         )
     try:
         url = await bot.create_invoice_link(
-            title=f"Кузница: {pack['name']}"[:32],
+            title=f"Star Forge: {pack['name']}"[:32],
             description=str(pack["desc"])[:255],
             payload=f"{GAME_PAYLOAD_PREFIX}{pack_id}",
             currency="XTR",
@@ -310,7 +310,7 @@ async def run_web_server(bot: Bot | None, host: str = "127.0.0.1", port: int = 8
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()
-    logger.info("Веб-сервер «Звёздной Кузницы» слушает http://%s:%s (DEV_MODE=%s)", host, port, dev_enabled())
+    logger.info("Веб-сервер «Star Forge» слушает http://%s:%s (DEV_MODE=%s)", host, port, dev_enabled())
     try:
         await asyncio.Event().wait()
     finally:
