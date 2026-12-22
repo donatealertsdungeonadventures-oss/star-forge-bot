@@ -158,27 +158,123 @@
       osc.stop(t0 + dur + 0.03);
     } catch (e) {}
   }
+  // Сэмплы ElevenLabs лежат в webapp/sounds/sfx/<имя>.mp3.
+  // Если файла нет — мягко откатываемся на синтез Web Audio, чтобы звук был всегда.
+  const SOUND_DIR = '/static/sounds/sfx/';
+  const soundPaths = {
+    tap1: 'tap1', tap2: 'tap2', crit: 'crit', crit2: 'crit2', error: 'error', error2: 'error2',
+    tick: 'tick', fill: 'fill', sparkle: 'sparkle', miss: 'miss', pierce: 'pierce', page: 'page',
+    whoosh: 'whoosh', rocket: 'rocket', bell: 'bell', gong: 'gong', meteor: 'meteor',
+    upgrade: 'upgrade', upgrade2: 'upgrade2', upgrade3: 'upgrade3', chest: 'chest',
+    drop: 'drop', daily: 'daily', quest: 'quest', coin: 'coin', refill: 'refill',
+    inferno: 'inferno', prestige: 'prestige', prestige_low: 'prestige_low',
+  };
+  const sounds = {};
+  let soundsReady = false;
+  function loadSounds() {
+    if (soundsReady || muted) return;
+    soundsReady = true;
+    try {
+      const sfxSet = (safeGet('forge_sfx_all') === '1');
+      const coreNames = new Set(['tap1', 'tap2', 'crit', 'crit2', 'error', 'error2', 'tick', 'click', 'whoosh', 'meteor', 'chest', 'coin', 'upgrade', 'upgrade2']);
+      for (const [name, file] of Object.entries(soundPaths)) {
+        if (!sfxSet && !coreNames.has(name)) continue;
+        const a = new Audio();
+        a.preload = 'auto';
+        a.src = SOUND_DIR + file + '.mp3';
+        a.addEventListener('error', () => { delete sounds[name]; }, { once: true });
+        a.load();
+        sounds[name] = a;
+      }
+    } catch (e) {}
+  }
+  function play(name, vol = 1) {
+    if (muted) return false;
+    if (!soundsReady) loadSounds();
+    const base = sounds[name];
+    if (!base) { loadOne(name); return false; }
+    try {
+      const a = base.cloneNode(true);
+      a.volume = Math.max(0, Math.min(1, vol));
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+      return true;
+    } catch (e) { return false; }
+  }
+  function loop(name, ms, vol = 0.8) {
+    if (muted) return;
+    const base = sounds[name];
+    if (!base) return;
+    try {
+      base.loop = true;
+      base.volume = vol;
+      const p = base.play();
+      if (p && p.catch) p.catch(() => {});
+      setTimeout(() => { try { base.pause(); base.currentTime = 0; } catch (e) {} }, ms);
+    } catch (e) {}
+  }
+  function stopAll() {
+    try { for (const a of Object.values(sounds)) { a.pause(); a.currentTime = 0; } } catch (e) {}
+  }
+  function loadOne(name) {
+    const file = soundPaths[name];
+    if (!file) return;
+    try {
+      const a = new Audio();
+      a.preload = 'auto';
+      a.src = SOUND_DIR + file + '.mp3';
+      a.addEventListener('error', () => { delete sounds[name]; }, { once: true });
+      a.load();
+      sounds[name] = a;
+    } catch (e) {}
+  }
+  // нагрузка: при загрузке берём только основные звуки, остальные — по требованию
+
   const sfx = {
-    tap() { tone(150, 0.07, 'triangle', 0.16, 80); tone(1900, 0.035, 'square', 0.03, 1300); },
-    crit() { tone(150, 0.09, 'triangle', 0.2, 70); tone(880, 0.08, 'square', 0.06, 1320); tone(1320, 0.14, 'sine', 0.08, 1760, 0.04); },
-    empty() { tone(120, 0.1, 'sawtooth', 0.07, 80); },
-    meteor() { tone(660, 0.16, 'sine', 0.13, 1100); tone(990, 0.22, 'sine', 0.1, 1480, 0.07); },
-    coin() { tone(1046, 0.08, 'sine', 0.13); tone(1568, 0.18, 'sine', 0.12, null, 0.06); },
-    upgrade() { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', 0.13, null, i * 0.055)); },
+    tap() {
+      if (!play(Math.random() < 0.5 ? 'tap1' : 'tap2', 0.9)) { tone(150, 0.07, 'triangle', 0.16, 80); tone(1900, 0.035, 'square', 0.03, 1300); }
+    },
+    crit() {
+      if (!play('crit', 0.95)) { tone(150, 0.09, 'triangle', 0.2, 70); tone(880, 0.08, 'square', 0.06, 1320); tone(1320, 0.14, 'sine', 0.08, 1760, 0.04); }
+    },
+    empty() {
+      if (!play('empty', 0.8)) tone(120, 0.1, 'sawtooth', 0.07, 80);
+    },
+    meteor() {
+      if (!play('meteor', 0.9)) { tone(660, 0.16, 'sine', 0.13, 1100); tone(990, 0.22, 'sine', 0.1, 1480, 0.07); }
+    },
+    coin() {
+      if (!play('coin', 0.9)) { tone(1046, 0.08, 'sine', 0.13); tone(1568, 0.18, 'sine', 0.12, null, 0.06); }
+    },
+    upgrade() {
+      if (!play(Math.random() < 0.5 ? 'upgrade' : 'upgrade2', 0.9)) [392, 523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', 0.13, null, i * 0.055));
+    },
     inferno() {
+      if (play('inferno', 0.9)) return;
+      loop('inferno', 8000, 0.7);
       tone(70, 0.7, 'sawtooth', 0.2, 34); tone(220, 0.5, 'sawtooth', 0.09, 90);
       tone(880, 0.18, 'square', 0.07, 1760, 0.05); tone(1320, 0.24, 'triangle', 0.08, 1980, 0.18);
     },
     drop(rarity) {
-      const seq = { common: [523, 659], rare: [523, 659, 784], epic: [523, 659, 784, 1046], legendary: [392, 523, 659, 784, 1046, 1318] }[rarity] || [523, 659];
-      seq.forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, null, i * 0.075));
-      if (rarity === 'legendary' || rarity === 'epic') {
-        tone(1568, 0.3, 'sine', 0.1, null, seq.length * 0.075);
-        tone(2093, 0.35, 'sine', 0.08, null, seq.length * 0.075 + 0.06);
+      const extra = { common: null, rare: 'sparkle', epic: 'sparkle', legendary: 'prestige' }[rarity];
+      if (!play('drop', 0.9)) {
+        const seq = { common: [523, 659], rare: [523, 659, 784], epic: [523, 659, 784, 1046], legendary: [392, 523, 659, 784, 1046, 1318] }[rarity] || [523, 659];
+        seq.forEach((f, i) => tone(f, 0.16, 'triangle', 0.14, null, i * 0.075));
+        if (rarity === 'legendary' || rarity === 'epic') { tone(1568, 0.3, 'sine', 0.1, null, seq.length * 0.075); tone(2093, 0.35, 'sine', 0.08, null, seq.length * 0.075 + 0.06); }
       }
+      if (extra) setTimeout(() => play(extra, 0.85), 160);
     },
-    chest() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, null, i * 0.06)); },
-    forge() { tone(196, 0.25, 'triangle', 0.18, 98); tone(261, 0.4, 'sine', 0.1, 523, 0.08); },
+    chest() {
+      if (!play('chest', 0.95)) [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'triangle', 0.13, null, i * 0.06));
+    },
+    daily() { if (!play('daily', 0.9)) { tone(523, 0.14, 'sine', 0.13); tone(784, 0.24, 'sine', 0.1, null, 0.08); } },
+    quest() { if (!play('quest', 0.9)) { tone(523, 0.13, 'triangle', 0.13); tone(659, 0.13, 'triangle', 0.13, null, 0.07); tone(784, 0.2, 'triangle', 0.12, null, 0.14); } },
+    refill() { if (!play('refill', 0.9)) { tone(440, 0.2, 'sine', 0.12, 880); tone(1320, 0.16, 'triangle', 0.08, null, 0.16); } },
+    prestige() { if (!play('prestige', 0.95)) { tone(60, 0.6, 'sawtooth', 0.18, 30); tone(440, 0.4, 'sine', 0.1, 1320, 0.2); tone(1320, 0.5, 'sine', 0.08, null, 0.4); } },
+    forge() { if (!play('whoosh', 0.8)) { tone(196, 0.25, 'triangle', 0.18, 98); tone(261, 0.4, 'sine', 0.1, 523, 0.08); } },
+    click() { if (!play('click', 0.7)) tone(900, 0.04, 'square', 0.04, 700); },
+    error() { if (!play('error', 0.8)) { tone(300, 0.1, 'sawtooth', 0.08, 200); tone(220, 0.16, 'sawtooth', 0.06, 140, 0.09); } },
+    tick() { if (!play('tick', 0.6)) tone(1400, 0.03, 'sine', 0.05); },
   };
   function updateMuteBtn() {
     const btn = $('#btn-mute');
@@ -191,7 +287,8 @@
     muted = !muted;
     safeSet('forge_mute', muted ? '1' : '0');
     updateMuteBtn();
-    if (!muted) { ensureAudio(); sfx.coin(); }
+    if (muted) stopAll();
+    else { ensureAudio(); loadSounds(); sfx.coin(); }
   }
 
   // ---------- Тосты ----------
@@ -1569,6 +1666,15 @@
     on('#btn-mute', toggleMute);
     on('#btn-top-refresh', loadTop);
     on('#boot-retry', () => location.reload());
+    on('#btn-sound-pack', () => { // переключатель «полный набор звуков»
+      const next = safeGet('forge_sfx_all') !== '1';
+      safeSet('forge_sfx_all', next ? '1' : '0');
+      soundsReady = false;
+      for (const k of Object.keys(sounds)) delete sounds[k];
+      ensureAudio();
+      loadSounds();
+      toast(next ? 'Звуки: полный набор' : 'Звуки: только главные', 'good');
+    });
 
     try {
       if (tg && tg.BackButton && typeof tg.BackButton.onClick === 'function') {
@@ -1635,6 +1741,7 @@
           if (tg.setBackgroundColor) tg.setBackgroundColor('#0d0806');
         } catch (e) {}
       }
+      loadSounds();
       startLoops();
       applyInitialRoute();
       if (refResult && refResult.bonus) {
