@@ -1,0 +1,32 @@
+name: keepalive
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Star Forge
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS --max-time 60 "https://star-forge-bot.onrender.com/healthz"; then
+              echo " ping $i ok"
+              exit 0
+            fi
+            echo " ping $i failed"
+            sleep 15
+          done
+          exit 1

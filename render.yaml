@@ -1,15 +1,17 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
-# Один сервис: внутри работает Telegram-бот (long polling) и aiohttp
-# с мини-приложением «Звёздная Кузница».
+# Один сервис: бот (long polling) + aiohttp-сервер мини-приложения «Star Forge».
 #
-# plan: starter — у бесплатного тарифа сервис засыпает (бот перестаёт
-# отвечать), а диск под SQLite недоступен. Для продакшена — starter.
+# plan: free — сервис засыпает без входящего трафика и не имеет постоянного диска.
+# Чтобы база SQLite не терялась, снимок shop.db хранится в Upstash Redis
+# (UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN), а бота будят
+# self-ping и GitHub Actions keepalive (см. .github/workflows/).
 services:
   - type: web
     name: star-forge-bot
     runtime: docker
-    plan: starter
-    autoDeploy: false
+    plan: free
+    region: oregon
+    autoDeploy: true
     healthCheckPath: /healthz
     envVars:
       - key: BOT_TOKEN
@@ -20,13 +22,15 @@ services:
         sync: false
       - key: WEBAPP_URL
         sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_DB_KEY
+        value: starforge:db
       - key: DEV_MODE
         value: "0"
       - key: WEB_HOST
         value: 0.0.0.0
       - key: DATA_DIR
         value: /data
-    disk:
-      name: forge-data
-      mountPath: /data
-      sizeGB: 1

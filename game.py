@@ -14,6 +14,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+import dbsync
+
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "shop.db"
 
@@ -282,6 +284,8 @@ def db() -> Iterator[sqlite3.Connection]:
     try:
         with conn:
             yield conn
+        if conn.total_changes:
+            dbsync.mark_dirty()
     finally:
         conn.close()
 

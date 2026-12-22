@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
+import aiohttp
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -42,6 +43,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+import dbsync
 import game
 import webapp as game_webapp
 
@@ -250,6 +252,8 @@ def db() -> Iterator[sqlite3.Connection]:
     try:
         with conn:
             yield conn
+        if conn.total_changes:
+            dbsync.mark_dirty()
     finally:
         conn.close()
 
@@ -1147,6 +1151,21 @@ def _on_web_task_done(task: asyncio.Task) -> None:
         )
 
 
+async def _keepalive_loop(url: str, interval: float = 600.0) -> None:
+    """Пингует собственный /healthz, чтобы Render Free не засыпал."""
+    timeout = aiohttp.ClientTimeout(total=30)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                async with session.get(url) as resp:
+                    await resp.read()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.debug("Автопинг %s не удался: %s", url, exc)
+
+
 async def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -1161,14 +1180,19 @@ async def main() -> None:
     if not ADMIN_IDS:
         logger.warning("ADMIN_IDS пуст — админ-команды (/stats, /refund) и уведомления о продажах отключены")
 
+    restore_state = dbsync.restore(DB_PATH)
+    if restore_state == "restored":
+        logger.info("Данные магазина и игры загружены из облака (Upstash)")
     init_db()
     game.init_game_db()
+    dbsync.start(DB_PATH, initial_upload=restore_state != "error")
 
     bot = Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp.include_router(router)
 
     web_task: asyncio.Task | None = None
+    keepalive_task: asyncio.Task | None = None
     try:
         await bot.set_my_commands(BOT_COMMANDS)
         me = await bot.get_me()
@@ -1191,6 +1215,10 @@ async def main() -> None:
         logger.info("Веб-сервер игры: http://%s:%s (DEV_MODE=%s)", WEB_HOST, WEB_PORT, game_webapp.dev_enabled())
         web_task = asyncio.create_task(game_webapp.run_web_server(bot, WEB_HOST, WEB_PORT))
         web_task.add_done_callback(_on_web_task_done)
+        render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+        if render_url:
+            keepalive_task = asyncio.create_task(_keepalive_loop(f"{render_url}/healthz"))
+            logger.info("Автопинг Render включён: %s/healthz каждые 10 минут", render_url)
         # В облаке (Render) ждём, пока платформа «прогреет» WEBAPP_URL, и
         # только тогда выставляем кнопку меню — если инстанс ещё не поднят,
         # Telegram не примет URL. Это не критично, просто повторяем пару раз.
@@ -1207,12 +1235,19 @@ async def main() -> None:
 
         await dp.start_polling(bot)
     finally:
+        if keepalive_task is not None:
+            keepalive_task.cancel()
+            try:
+                await keepalive_task
+            except (asyncio.CancelledError, Exception):
+                pass
         if web_task is not None:
             web_task.cancel()
             try:
                 await web_task
             except (asyncio.CancelledError, Exception):
                 pass
+        dbsync.stop()
         await bot.session.close()
 
 

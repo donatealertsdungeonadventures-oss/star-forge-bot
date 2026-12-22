@@ -34,8 +34,8 @@ py:lint:
   image: python:3.13-slim
   script:
     - pip install --cache-dir .cache/pip --no-input -r requirements-dev.txt
-    - ruff check --select E,F,W --ignore E501 bot.py game.py webapp.py tests
-    - python -m py_compile bot.py game.py webapp.py
+    - ruff check --select E,F,W --ignore E501 bot.py game.py webapp.py dbsync.py tests
+    - python -m py_compile bot.py game.py webapp.py dbsync.py
 
 py:tests:
   stage: test
@@ -61,7 +61,7 @@ smoke:prod:
   rules:
     - if: $RENDER_SERVICE_URL
   script:
-    - curl -fsS --max-time 20 "$RENDER_SERVICE_URL/healthz"
+    - curl -fsS --max-time 60 "$RENDER_SERVICE_URL/healthz"
 
 deploy:render:
   stage: deploy

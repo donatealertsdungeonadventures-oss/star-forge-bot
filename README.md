@@ -133,9 +133,11 @@ bot.py            — бот-магазин (хендлеры, оплата, в�
 game.py           — вся логика игры «Star Forge» (баланс, ларцы, задания, престиж)
 webapp.py         — веб-сервер мини-приложения: статика, JSON API, проверка initData, счета Stars
 webapp/           — фронтенд мини-приложения (index.html, style.css, app.js), без зависимостей
-Dockerfile            — образ для Render: один сервис запускает бота и веб-сервер игры
-render.yaml           — Blueprint Render (web-сервис, диск /data, healthcheck)
-.gitlab-ci.yml        — GitLab CI: линт, тесты, проверка JS, smoke, деплой по хуку Render
+dbsync.py         — синхронизация снимка shop.db с Upstash Redis (REST) для бесплатного Render
+Dockerfile        — образ для Render: один сервис запускает бота и веб-сервер игры
+render.yaml       — Blueprint Render (free web-сервис, healthcheck, env для Upstash)
+.github/workflows/ — keepalive и самоперезапускающийся keepalive-loop для Render Free
+.gitlab-ci.yml    — GitLab CI: линт, тесты, проверка JS, smoke, деплой по хуку Render
 tests/                — автотесты (pytest): баланс, античит, API, оплата
 products.json     — каталог товаров магазина (редактируй под себя)
 files/            — файлы для товаров kind=file
@@ -234,9 +236,14 @@ pip install -r requirements-dev.txt
 python -m pytest          # 13 тестов: баланс, античит, API, оплата
 ```
 
-## Деплой на Render через GitLab
+## Бесплатный деплой на Render + Upstash
 
 Один Docker-сервис на Render запускает и бота (long polling), и веб-сервер Mini App на `$PORT`.
+Сервис работает на плане **Free**, поэтому база `shop.db` сохраняется снимком в **Upstash Redis**
+(бесплатный тариф), а не на локальном диске Render. При старте `dbsync.py` восстанавливает базу из
+Upstash, после каждого изменения (с дебаунсом 0.5 с) загружает свежий снимок обратно, а при
+остановке делает финальную выгрузку. Без переменных Upstash синхронизация просто отключается и
+используется локальный файл.
 
 ### 1. Выложить код в GitLab
 
@@ -252,11 +259,12 @@ git push -u origin main
 
 ### 2. Сервис на Render
 
-**Вариант А — Blueprint (проще):** Render → **New → Blueprint** → выбери GitLab-репозиторий.
-Он прочитает `render.yaml` и создаст web-сервис `star-forge-bot` с диском `/data` и healthcheck `/healthz`.
+**Вариант А — Blueprint (проще):** Render → **New → Blueprint** → выбери GitLab/GitHub-репозиторий.
+Он прочитает `render.yaml` и создаст бесплатный web-сервис `star-forge-bot` с healthcheck `/healthz`
+(без диска — данные хранятся в Upstash).
 
-**Вариант Б — вручную:** **New → Web Service** → репозиторий из GitLab → Runtime **Docker** →
-Health Check Path `/healthz` → **Add Disk**: Name `forge-data`, Mount Path `/data`, 1 GB.
+**Вариант Б — вручную:** **New → Web Service** → репозиторий → Runtime **Docker**, Plan **Free** →
+Health Check Path `/healthz` → **без диска**.
 
 ### 3. Переменные окружения Render
 
@@ -269,26 +277,32 @@ Health Check Path `/healthz` → **Add Disk**: Name `forge-data`, Mount Path `/d
 | `DEV_MODE` | `0` |
 | `WEB_HOST` | `0.0.0.0` |
 | `DATA_DIR` | `/data` (уже задан в `render.yaml`) |
+| `UPSTASH_REDIS_REST_URL` | REST URL базы Upstash (например `https://xxx.upstash.io`) |
+| `UPSTASH_REDIS_REST_TOKEN` | REST-токен Upstash с правами записи |
+| `UPSTASH_DB_KEY` | необязательно, по умолчанию `starforge:db` |
 
 После первого деплоя скопируй публичный адрес сервиса, вставь его в `WEBAPP_URL` и сделай **Manual Deploy →
 Clear build cache & deploy** — бот выставит кнопку меню WebApp. Telegram откроет игру по `https://...onrender.com`.
 
-### 4. Автодеплой из GitLab CI
+### 4. Автодеплой и keepalive
 
-В Render: **Settings → Deploy Hook** → скопируй URL. В GitLab: **Settings → CI/CD → Variables** →
-`RENDER_DEPLOY_HOOK_URL` (Masked). Пайплайн в `.gitlab-ci.yml`:
+- **GitHub → Render:** если сервис подключён к GitHub-репозиторию, push в `main` запускает
+  авто-деплой Render (`autoDeploy: true` в `render.yaml`).
+- **GitLab CI (опционально):** в Render: **Settings → Deploy Hook** → скопируй URL, в GitLab:
+  **Settings → CI/CD → Variables** → `RENDER_DEPLOY_HOOK_URL` (Masked). Пайплайн `.gitlab-ci.yml`:
+  `py:lint`, `py:tests`, `js:check`, `deploy:render` (POST на Deploy Hook на основной ветке).
+  `RENDER_SERVICE_URL=https://<имя>.onrender.com` включает smoke-пинг `/healthz`.
+- **Self-ping:** если Render задаёт `RENDER_EXTERNAL_URL`, `bot.py` каждые 10 минут сам пингует
+  `<RENDER_EXTERNAL_URL>/healthz`, чтобы бесплатный инстанс не засыпал.
+- **GitHub Actions keepalive:** `.github/workflows/keepalive.yml` пингует `/healthz` по cron
+  `*/5 * * * *`, а `keepalive-loop.yml` держит инстанс активным почти непрерывно: job на 330 минут
+  пингует каждые 5 минут и в конце сам перезапускает себя через GitHub API (`permissions: actions: write`).
+  URL сервиса захардкожен как `https://star-forge-bot.onrender.com/healthz` — поменяй в обоих
+  workflow, если сервис называется иначе.
 
-1. `py:lint` — ruff + `py_compile`;
-2. `py:tests` — `python -m pytest`;
-3. `js:check` — `node --check webapp/app.js` и проверка, что в `webapp/` нет эмодзи;
-4. `deploy:render` — POST на Deploy Hook (только на основной ветке).
-
-Дополнительно можно задать `RENDER_SERVICE_URL=https://<имя>.onrender.com` — тогда после деплоя
-job `smoke:prod` пингует `/healthz`.
-
-> На бесплатном плане Render сервис засыпает без трафика и **не поддерживает диск** — база будет
-> теряться при рестарте. Для реальных продаж нужен план Starter (или внешняя БД). Если базы нет —
-> первым покупателям выдавай товары вручную, а для игры прогресс просто обнулится.
+> На бесплатном плане Render инстанс засыпает без входящего трафика (холодный старт ~50 с) и
+> не имеет постоянного диска — поэтому база хранится в Upstash, а keepalive не даёт сервису спать.
+> У бесплатного Render 750 часов инстанса в месяц, у Upstash — лимиты бесплатного тарифа (500k команд/мес).
 > `WEBAPP_URL` должен совпадать с адресом страницы (`onrender.com`), иначе Telegram не передаст `initData`.
 
 ## Запуск 24/7
