@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import quote
 
 import aiohttp
 from aiogram import Bot, Dispatcher, F, Router
@@ -135,6 +136,16 @@ def is_admin(user_id: int) -> bool:
 
 # --- Мини-приложение «Star Forge» ------------------------------------
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip().rstrip("/")
+BOT_USERNAME = ""
+
+
+def app_url(tab: str | None = None) -> str:
+    """Ссылка на Mini App; tab открывает нужный экран/модалку."""
+    if not WEBAPP_URL:
+        return ""
+    if not tab:
+        return WEBAPP_URL
+    return f"{WEBAPP_URL}/?tab={quote(tab)}"
 # В облаке (Render и т.п.) порт приходит в PORT, локально — WEB_HOST/WEB_PORT.
 _cloud_port = os.getenv("PORT", "").strip()
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0" if _cloud_port else "127.0.0.1").strip() or ("0.0.0.0" if _cloud_port else "127.0.0.1")
@@ -399,36 +410,57 @@ def product_text(product: Product) -> str:
 
 def main_menu_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text=" Star Forge — играть", callback_data="game")
-    kb.button(text=" Каталог", callback_data="catalog")
-    kb.button(text=" Мои покупки", callback_data="purchases")
-    kb.button(text=" Помощь", callback_data="help")
-    kb.adjust(1, 2)
+    if WEBAPP_URL:
+        kb.button(text="Открыть Star Forge", web_app=WebAppInfo(url=WEBAPP_URL))
+    kb.button(text="Мой профиль", callback_data="profile")
+    kb.button(text="Зал славы", callback_data="top")
+    kb.button(text="Пригласить друга", callback_data="invite")
+    kb.button(text="Каталог", callback_data="catalog")
+    kb.button(text="Мои покупки", callback_data="purchases")
+    kb.button(text="Помощь", callback_data="help")
+    kb.adjust(1, 2, 2, 2) if WEBAPP_URL else kb.adjust(2, 2, 2)
     return kb.as_markup()
 
 
 def game_kb(with_menu: bool = False) -> InlineKeyboardMarkup | None:
     rows: list[list[InlineKeyboardButton]] = []
     if WEBAPP_URL:
-        rows.append([InlineKeyboardButton(text=" Играть в «Star Forge»", web_app=WebAppInfo(url=WEBAPP_URL))])
+        rows.append([InlineKeyboardButton(text="Играть в «Star Forge»", web_app=WebAppInfo(url=app_url()))])
+        rows.append(
+            [
+                InlineKeyboardButton(text="Прокачка", web_app=WebAppInfo(url=app_url("upgrades"))),
+                InlineKeyboardButton(text="Ларцы", web_app=WebAppInfo(url=app_url("shop"))),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(text="Задания", web_app=WebAppInfo(url=app_url("quests"))),
+                InlineKeyboardButton(text="Зал славы", web_app=WebAppInfo(url=app_url("top"))),
+            ]
+        )
+        rows.append([InlineKeyboardButton(text="Профиль и приглашения", web_app=WebAppInfo(url=app_url("profile")))])
     if with_menu:
-        rows.append([InlineKeyboardButton(text=" В меню", callback_data="menu")])
+        rows.append([InlineKeyboardButton(text="В меню", callback_data="menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
 def game_text() -> str:
     text = (
-        " <b>Star Forge</b> — космическая игра-тапалка прямо в Telegram!\n\n"
-        " Куй звёзды на наковальне, лови идеальные удары и входи в <b>Пекло ×5</b>.\n"
-        " Прокачивай Молот, Горнило, Наковальню и Меха — горнило работает, даже пока тебя нет.\n"
-        " Открывай ларцы за искры  и собирай 12 уникальных артефактов.\n"
-        " Совершай Сверхновые, лови метеоры и поднимайся в Зале славы.\n\n"
+        "✦ <b>Star Forge</b> — космическая кузница прямо в Telegram!\n\n"
+        "Куй звёздную пыль на наковальне, лови идеальные удары и входи в <b>Пекло ×5</b>.\n"
+        "Прокачивай Молот, Горнило, Наковальню и Меха — горнило кует, даже пока тебя нет.\n"
+        "Открывай ларцы за искры и собирай 12 уникальных артефактов.\n"
+        "Совершай Сверхновые, лови метеоры и поднимайся в Зале славы.\n\n"
     )
     if WEBAPP_URL:
-        text += "Жми кнопку и открывай игру "
+        text += (
+            "Внутри Mini App: тапы, прокачка, ларцы, задания, ежедневные награды, "
+            "Зал славы и приглашения друзей.\n\n"
+            "Жми кнопку ниже — игра откроется прямо в Telegram."
+        )
     else:
         text += (
-            " Игра ещё не подключена: администратору нужно указать <code>WEBAPP_URL</code> "
+            "Игра ещё не подключена: администратору нужно указать <code>WEBAPP_URL</code> "
             "(HTTPS-адрес игрового сервера) в <code>.env</code> и перезапустить бота.\n"
             "Сервер игры запускается автоматически вместе с ботом на порту <code>WEB_PORT</code>."
         )
@@ -497,28 +529,158 @@ def pay_support_text() -> str:
 
 def welcome_text() -> str:
     return (
-        " <b>Магазин за Telegram Stars</b>\n\n"
-        "Здесь цифровые товары и доступы оплачиваются в один тап — "
-        "прямо в Telegram, без карт и сторонних сайтов.\n\n"
-        " А ещё внутри — игра <b>«Star Forge»</b>: куй звёзды, собирай артефакты "
-        "и взлетай к Сверхновой. Жми кнопку ниже "
+        "✦ <b>Star Forge</b> — магазин и космическая игра в Telegram\n\n"
+        "Здесь цифровые товары и доступы оплачиваются в один тап за <b>Telegram Stars</b> — "
+        "без карт и сторонних сайтов.\n\n"
+        "Внутри бота:\n"
+        "• <b>Star Forge</b> — куй звёзды, собирай артефакты и взлетай к Сверхновой;\n"
+        "• <b>Профиль</b> — твой ранг, статистика и приглашения;\n"
+        "• <b>Зал славы</b> — лучшие кузнецы вселенной;\n"
+        "• <b>Пригласить друга</b> — бонусные искры тебе и другу;\n"
+        "• <b>Каталог и покупки</b> — товары и заказы.\n\n"
+        "Жми «Открыть Star Forge» или выбери раздел ниже."
     )
 
 
 def help_text() -> str:
     contact = ADMIN_CONTACT or "администратору бота"
     return (
-        " <b>Помощь</b>\n\n"
+        "✦ <b>Помощь</b>\n\n"
         "• Оплата идёт через <b>Telegram Stars</b> — внутреннюю валюту Telegram, карта не нужна.\n"
         "• После оплаты товар или доступ приходит в этот чат автоматически.\n"
         "• Ссылка-приглашение в закрытый канал — персональная и одноразовая, никому её не пересылай.\n"
-        "• Все свои заказы можно заново открыть в разделе « Мои покупки».\n"
+        "• Все свои заказы можно заново открыть в разделе «Мои покупки».\n"
         "• Возврат или проблема с оплатой — /paysupport, другие вопросы — /support.\n"
-        "• Условия покупки — /terms.\n"
-        "•  Игра «Star Forge» — /game: искры, ларцы и бусты покупаются за Telegram Stars "
-        "и зачисляются мгновенно.\n"
-        f"• Вопросы, проблемы с заказом или возврат — напиши {esc(contact)}."
+        "• Условия покупки — /terms.\n\n"
+        "✦ <b>Star Forge</b>\n"
+        "• /game — открыть игру; /profile — профиль, /top — Зал славы, /invite — пригласить друга.\n"
+        "• Искры, ларцы и бусты покупаются за Telegram Stars и зачисляются мгновенно.\n"
+        "• За каждого нового друга по ссылке: тебе <b>+150 искр</b>, другу <b>+100 искр</b>.\n"
+        f"• Вопросы и проблемы с заказом — напиши {esc(contact)}."
     )
+
+
+def _fmt_float(value: Any) -> str:
+    try:
+        return f"{float(value):,.1f}".replace(",", " ")
+    except (TypeError, ValueError):
+        return "0"
+
+
+def profile_view(
+    user_id: int, first_name: str | None = None, username: str | None = None
+) -> tuple[str, InlineKeyboardMarkup]:
+    state = game.get_state(user_id, first_name=first_name, username=username)
+    board = game.get_leaderboard(user_id, limit=1)
+    p = state["player"]
+    stats = state["stats"]
+    me = board.get("me") or {}
+    total_players = int(board.get("total_players") or 0)
+    name = esc(p.get("name") or first_name or "Безымянный кузнец")
+    uname = str(p.get("username") or username or "").strip()
+    rank = me.get("rank")
+    rank_text = f"#{int(rank)} из {total_players}" if rank else "пока без ранга"
+    artifacts_count = len(state.get("artifacts") or {})
+    lines = [
+        "✦ <b>Профиль кузнеца</b>",
+        "",
+        f"<b>{name}</b>" + (f" · @{esc(uname)}" if uname else ""),
+        f"Место в Зале славы: <b>{rank_text}</b>",
+        "",
+        f"Пыль: <b>{fmt_stars(p['dust'])}</b>",
+        f"Искры: <b>{fmt_stars(p['sparks'])}</b>",
+        f"Всего пыли добыто: <b>{fmt_stars(p['total_dust'])}</b>",
+        f"Сверхновых: <b>{int(p['prestige_count'])}</b>",
+        f"Артефактов собрано: <b>{artifacts_count}</b>",
+        f"Приглашено друзей: <b>{int(p.get('referral_count') or 0)}</b>",
+        "",
+        f"Сила удара: <b>{_fmt_float(stats.get('tap_power'))}</b> · "
+        f"пассивный доход: <b>{_fmt_float(stats.get('idle_rate'))}/с</b>",
+        f"Ударов: <b>{fmt_stars(p['taps'])}</b> · критов: <b>{fmt_stars(p['crits'])}</b> · "
+        f"ларцов: <b>{int(p['chests_opened'])}</b>",
+    ]
+    rows: list[list[InlineKeyboardButton]] = []
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton(text="Открыть профиль в игре", web_app=WebAppInfo(url=app_url("profile")))])
+    rows.append(
+        [
+            InlineKeyboardButton(text="Пригласить друга", callback_data="invite"),
+            InlineKeyboardButton(text="Зал славы", callback_data="top"),
+        ]
+    )
+    rows.append([InlineKeyboardButton(text="В меню", callback_data="menu")])
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def top_view(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
+    board = game.get_leaderboard(user_id, limit=10)
+    top = board.get("top") or []
+    me = board.get("me")
+    total_players = int(board.get("total_players") or 0)
+    lines = ["✦ <b>Зал славы</b>", "", f"Лучшие кузнецы вселенной · игроков: <b>{total_players}</b>", ""]
+    if not top:
+        lines.append("Пока пусто — стань первым, кто зажжёт свою звезду!")
+    else:
+        for row in top:
+            mark = " ← ты" if row.get("me") else ""
+            name = esc(row.get("name") or "Безымянный кузнец")
+            prestige = int(row.get("prestige_count") or 0)
+            extra = f" · ✦ {prestige}" if prestige else ""
+            lines.append(
+                f"{int(row['rank'])}. <b>{name}</b> — {fmt_stars(row['total_dust'])} пыли{extra}{mark}"
+            )
+    if me and not any(row.get("me") for row in top):
+        lines += ["", f"Ты: <b>#{int(me['rank'])}</b> · {fmt_stars(me['total_dust'])} пыли"]
+    elif not me:
+        lines += ["", "Тебя пока нет в рейтинге — открой игру и сделай первый удар!"]
+    rows: list[list[InlineKeyboardButton]] = []
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton(text="Открыть Зал славы", web_app=WebAppInfo(url=app_url("top")))])
+    rows.append(
+        [
+            InlineKeyboardButton(text="Обновить", callback_data="top"),
+            InlineKeyboardButton(text="В меню", callback_data="menu"),
+        ]
+    )
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def invite_view(
+    user_id: int, first_name: str | None = None, username: str | None = None
+) -> tuple[str, InlineKeyboardMarkup]:
+    state = game.get_state(user_id, first_name=first_name, username=username)
+    invited = int(state["player"].get("referral_count") or 0)
+    bot_username = (BOT_USERNAME or "startforgebot").lstrip("@")
+    link = f"https://t.me/{bot_username}?start=ref_{user_id}"
+    share_text = "Куй звёзды в Star Forge! Открывай игру по ссылке — бонусные искры новым игрокам."
+    share_url = (
+        f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(share_text, safe='')}"
+    )
+    lines = [
+        "✦ <b>Пригласи друга в Star Forge</b>",
+        "",
+        f"За каждого нового игрока по твоей ссылке ты получаешь <b>+{game.REFERRAL_REFERRER_BONUS} искр</b>, "
+        f"а друг — <b>+{game.REFERRAL_BONUS} искр</b> на старт.",
+        "",
+        "Твоя ссылка:",
+        f"<code>{esc(link)}</code>",
+        "",
+        f"Уже приглашено друзей: <b>{invited}</b>",
+        "",
+        "<i>Бонус действует один раз и только для новых игроков.</i>",
+    ]
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text="Поделиться ссылкой", url=share_url)],
+    ]
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton(text="Открыть игру", web_app=WebAppInfo(url=app_url("profile")))])
+    rows.append(
+        [
+            InlineKeyboardButton(text="Обновить", callback_data="invite"),
+            InlineKeyboardButton(text="В меню", callback_data="menu"),
+        ]
+    )
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def purchases_view(user_id: int) -> tuple[str, InlineKeyboardMarkup]:
@@ -734,7 +896,7 @@ async def handle_game_payment(
     kb = None
     if WEBAPP_URL:
         kb = InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text=" Открыть игру", web_app=WebAppInfo(url=WEBAPP_URL))]]
+            inline_keyboard=[[InlineKeyboardButton(text="Открыть Star Forge", web_app=WebAppInfo(url=app_url()))]]
         )
     try:
         if hasattr(message, "answer"):
@@ -781,10 +943,55 @@ async def show(callback: CallbackQuery, text: str, reply_markup: InlineKeyboardM
 
 
 @router.message(CommandStart())
-async def cmd_start(message: Message, command: CommandObject) -> None:
+async def cmd_start(message: Message, command: CommandObject, bot: Bot) -> None:
     args = (command.args or "").strip()
     if args == "game":
         await message.answer(game_text(), reply_markup=game_kb())
+        return
+    if args.startswith("ref_") and message.from_user is not None:
+        ref_raw = args[4:]
+        if not ref_raw.isdigit():
+            await message.answer(welcome_text(), reply_markup=main_menu_kb())
+            return
+        ref_id = int(ref_raw)
+        try:
+            result = game.apply_referral(
+                message.from_user.id,
+                ref_id,
+                first_name=message.from_user.first_name,
+                username=message.from_user.username,
+            )
+        except game.GameError as exc:
+            await message.answer(
+                f"<i>{esc(str(exc))}</i>\n\n" + game_text(), reply_markup=game_kb()
+            )
+            return
+        await message.answer(
+            "✦ <b>Добро пожаловать в Star Forge!</b>\n\n"
+            f"Тебя пригласил(а) <b>{esc(result['referrer_name'])}</b>.\n"
+            f"За регистрацию по ссылке начислено <b>+{int(result['bonus'])} искр</b>.\n\n"
+            "Открывай игру, куй звёзды и поднимайся в Зале славы!",
+            reply_markup=game_kb(),
+        )
+        try:
+            await bot.send_message(
+                ref_id,
+                "✦ <b>Новый друг в Star Forge!</b>\n\n"
+                f"По твоей ссылке пришёл(ла) <b>{esc(message.from_user.full_name)}</b>.\n"
+                f"Тебе начислено <b>+{int(result['referrer_bonus'])} искр</b>!",
+            )
+        except TelegramAPIError:
+            pass
+        return
+    if args in ("profile", "top", "invite") and message.from_user is not None:
+        u = message.from_user
+        if args == "profile":
+            text, kb = profile_view(u.id, u.first_name, u.username)
+        elif args == "top":
+            text, kb = top_view(u.id)
+        else:
+            text, kb = invite_view(u.id, u.first_name, u.username)
+        await message.answer(text, reply_markup=kb)
         return
     if args.startswith("p_"):
         product = PRODUCTS.get(args[2:])
@@ -835,6 +1042,32 @@ async def cmd_pay_support(message: Message) -> None:
     await message.answer(pay_support_text(), reply_markup=kb)
 
 
+@router.message(Command("profile"))
+async def cmd_profile(message: Message) -> None:
+    if message.from_user is None:
+        return
+    u = message.from_user
+    text, kb = profile_view(u.id, u.first_name, u.username)
+    await message.answer(text, reply_markup=kb)
+
+
+@router.message(Command("top"))
+async def cmd_top(message: Message) -> None:
+    if message.from_user is None:
+        return
+    text, kb = top_view(message.from_user.id)
+    await message.answer(text, reply_markup=kb)
+
+
+@router.message(Command("invite"))
+async def cmd_invite(message: Message) -> None:
+    if message.from_user is None:
+        return
+    u = message.from_user
+    text, kb = invite_view(u.id, u.first_name, u.username)
+    await message.answer(text, reply_markup=kb)
+
+
 # --- Кнопки меню -----------------------------------------------------------
 
 
@@ -868,6 +1101,29 @@ async def cb_help(callback: CallbackQuery) -> None:
     await callback.answer()
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=" В меню", callback_data="menu")]])
     await show(callback, help_text(), kb)
+
+
+@router.callback_query(F.data == "profile")
+async def cb_profile(callback: CallbackQuery) -> None:
+    await callback.answer()
+    u = callback.from_user
+    text, kb = profile_view(u.id, u.first_name, u.username)
+    await show(callback, text, kb)
+
+
+@router.callback_query(F.data == "top")
+async def cb_top(callback: CallbackQuery) -> None:
+    await callback.answer()
+    text, kb = top_view(callback.from_user.id)
+    await show(callback, text, kb)
+
+
+@router.callback_query(F.data == "invite")
+async def cb_invite(callback: CallbackQuery) -> None:
+    await callback.answer()
+    u = callback.from_user
+    text, kb = invite_view(u.id, u.first_name, u.username)
+    await show(callback, text, kb)
 
 
 @router.callback_query(F.data == "terms")
@@ -1129,14 +1385,17 @@ async def on_other(message: Message) -> None:
 # ---------------------------------------------------------------------------
 
 BOT_COMMANDS = [
-    BotCommand(command="start", description=" Главное меню"),
-    BotCommand(command="game", description=" Star Forge — играть"),
-    BotCommand(command="catalog", description=" Каталог товаров"),
-    BotCommand(command="purchases", description=" Мои покупки"),
-    BotCommand(command="help", description=" Помощь"),
-    BotCommand(command="support", description=" Поддержка"),
-    BotCommand(command="paysupport", description=" Возврат и споры по оплате"),
-    BotCommand(command="terms", description=" Условия покупки"),
+    BotCommand(command="start", description="Главное меню"),
+    BotCommand(command="game", description="Star Forge — играть"),
+    BotCommand(command="profile", description="Мой профиль и статистика"),
+    BotCommand(command="top", description="Зал славы"),
+    BotCommand(command="invite", description="Пригласить друга"),
+    BotCommand(command="catalog", description="Каталог товаров"),
+    BotCommand(command="purchases", description="Мои покупки"),
+    BotCommand(command="help", description="Помощь"),
+    BotCommand(command="support", description="Поддержка"),
+    BotCommand(command="paysupport", description="Возврат и споры по оплате"),
+    BotCommand(command="terms", description="Условия покупки"),
 ]
 
 
@@ -1196,12 +1455,15 @@ async def main() -> None:
     try:
         await bot.set_my_commands(BOT_COMMANDS)
         me = await bot.get_me()
+        global BOT_USERNAME
+        BOT_USERNAME = (me.username or "").strip().lstrip("@")
+        game_webapp.set_bot_username(BOT_USERNAME)
         logger.info("Бот запущен: @%s", me.username)
 
         if WEBAPP_URL:
             try:
                 await bot.set_chat_menu_button(
-                    menu_button=MenuButtonWebApp(text=" Игра", web_app=WebAppInfo(url=WEBAPP_URL))
+                    menu_button=MenuButtonWebApp(text="Играть в Star Forge", web_app=WebAppInfo(url=WEBAPP_URL))
                 )
                 logger.info("Кнопка меню ведёт в «Star Forge»: %s", WEBAPP_URL)
             except TelegramAPIError as exc:
@@ -1227,7 +1489,7 @@ async def main() -> None:
                 await asyncio.sleep(3)
                 try:
                     await bot.set_chat_menu_button(
-                        menu_button=MenuButtonWebApp(text=" Игра", web_app=WebAppInfo(url=WEBAPP_URL))
+                        menu_button=MenuButtonWebApp(text="Играть в Star Forge", web_app=WebAppInfo(url=WEBAPP_URL))
                     )
                     break
                 except TelegramAPIError:

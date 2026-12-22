@@ -4,6 +4,7 @@
   // ---------- Константы и окружение ----------
   const PRESTIGE_EXP = 0.6;
   const MAX_ARTIFACT_LEVEL_FALLBACK = 5;
+  const VALID_TABS = new Set(['forge', 'upgrades', 'shop', 'quests', 'top']);
   const DEV_UID = (() => {
     try {
       const p = new URLSearchParams(location.search).get('dev');
@@ -15,6 +16,13 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const START_PARAM = (() => {
+    try {
+      const fromTg = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
+      if (fromTg) return String(fromTg);
+      return new URLSearchParams(location.search).get('start_param') || '';
+    } catch (e) { return ''; }
+  })();
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const safeGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -264,6 +272,19 @@
   let dropQueue = [];
   const shownDropIds = new Set();
   let seenPending = false;
+  let currentTab = 'forge';
+  let pendingRoute = '';
+
+  function syncBackButton() {
+    try {
+      if (!tg || !tg.BackButton) return;
+      if (activeModal || currentTab !== 'forge') {
+        if (typeof tg.BackButton.show === 'function') tg.BackButton.show();
+      } else if (typeof tg.BackButton.hide === 'function') {
+        tg.BackButton.hide();
+      }
+    } catch (e) {}
+  }
 
   function setModal(kind, html) {
     activeModal = kind;
@@ -275,17 +296,26 @@
         if (e.target === bd && activeModal !== 'drop' && activeModal !== 'busy') closeModal();
       });
     }
+    syncBackButton();
   }
   function closeModal() {
     activeModal = null;
     const root = $('#modal-root');
     if (root) root.innerHTML = '';
     tryShowNextModal();
+    if (!activeModal && pendingRoute) applyPendingRoute();
+    syncBackButton();
   }
   function hardCloseModal() {
     activeModal = null;
     const root = $('#modal-root');
     if (root) root.innerHTML = '';
+    syncBackButton();
+  }
+  function applyPendingRoute() {
+    const route = pendingRoute;
+    pendingRoute = '';
+    if (route) resolveRoute(route);
   }
   function enqueueDrop(d) {
     if (!d || d.id == null) return;
@@ -346,6 +376,147 @@
     const b = $('#help-ok');
     if (b) b.addEventListener('click', closeModal);
   }
+
+  function profileLink() {
+    const uname = String((S && S.bot_username) || 'startforgebot').replace(/^@/, '');
+    const uid = (S && S.player && S.player.id) || '';
+    return 'https://t.me/' + uname + '?start=ref_' + uid;
+  }
+  function shareInvite() {
+    const link = profileLink();
+    const text = 'Куй звёзды в Star Forge! Открывай игру по ссылке — бонусные искры новым игрокам.';
+    const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(text);
+    try {
+      if (tg && typeof tg.openTelegramLink === 'function') { tg.openTelegramLink(url); return; }
+    } catch (e) {}
+    window.open(url, '_blank');
+  }
+  async function copyProfileLink() {
+    const link = profileLink();
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      toast('Ссылка-приглашение скопирована', 'good');
+      haptic('success');
+    } catch (e) {
+      toast('Не удалось скопировать — выдели ссылку вручную', 'bad');
+    }
+  }
+  function openProfileModal() {
+    if (!S || activeModal) return;
+    const p = S.player || {};
+    const cfg = (S.config && S.config.constants) || {};
+    const bonusFriend = Number(cfg.referral_bonus) || 100;
+    const bonusMe = Number(cfg.referral_referrer_bonus) || 150;
+    const invited = Number(p.referral_count) || 0;
+    const arts = Object.keys(S.artifacts || {}).length;
+    const link = profileLink();
+    const card = (label, value) =>
+      '<div class="profile-stat"><span>' + label + '</span><b>' + value + '</b></div>';
+    setModal('profile',
+      '<div class="modal-backdrop"><div class="modal profile-modal">' +
+        '<div class="profile-head">' +
+          '<div class="modal-emblem">' + ic('crown') + '</div>' +
+          '<h3>' + escapeHtml(p.name || 'Безымянный кузнец') + '</h3>' +
+          (p.username ? '<div class="profile-username">@' + escapeHtml(p.username) + '</div>' : '') +
+          '<div class="profile-rank" id="profile-rank">Определяем место в Зале славы…</div>' +
+        '</div>' +
+        '<div class="profile-grid">' +
+          card('Пыль', fmt(p.dust)) +
+          card('Искры', fmt(p.sparks)) +
+          card('Всего пыли', fmt(p.total_dust)) +
+          card('Сверхновых', String(Number(p.prestige_count) || 0)) +
+          card('Артефактов', String(arts)) +
+          card('Приглашено друзей', String(invited)) +
+          card('Ударов', fmt(p.taps)) +
+          card('Критов', fmt(p.crits)) +
+        '</div>' +
+        '<div class="ref-box">' +
+          '<div class="ref-title">Приглашай друзей и получай искры</div>' +
+          '<div class="ref-link" id="profile-ref-link">' + escapeHtml(link) + '</div>' +
+          '<div class="ref-meta">Тебе <b>+' + bonusMe + ' искр</b> · другу <b>+' + bonusFriend +
+            ' искр</b> · уже приглашено: <b>' + invited + '</b></div>' +
+        '</div>' +
+        '<div class="modal-btns">' +
+          '<button class="btn btn-buy btn-sm" id="profile-invite" type="button">' + ic('gift') + 'Пригласить</button>' +
+          '<button class="btn btn-ghost btn-sm" id="profile-copy" type="button">Скопировать ссылку</button>' +
+        '</div>' +
+        '<div class="modal-btns">' +
+          '<button class="btn btn-ghost btn-sm" id="profile-close" type="button">Закрыть</button>' +
+        '</div>' +
+      '</div></div>');
+    const inviteBtn = $('#profile-invite');
+    if (inviteBtn) inviteBtn.addEventListener('click', shareInvite);
+    const copyBtn = $('#profile-copy');
+    if (copyBtn) copyBtn.addEventListener('click', copyProfileLink);
+    const closeBtn = $('#profile-close');
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    (async () => {
+      try {
+        const lb = await api('/api/leaderboard');
+        const el = $('#profile-rank');
+        if (!el || activeModal !== 'profile') return;
+        if (lb && lb.me) el.textContent = 'Место #' + lb.me.rank + ' из ' + (Number(lb.total_players) || 0);
+        else el.textContent = 'Пока без места в Зале славы';
+      } catch (e) {
+        const el = $('#profile-rank');
+        if (el && activeModal === 'profile') el.textContent = 'Зал славы временно недоступен';
+      }
+    })();
+  }
+
+  async function maybeApplyReferral() {
+    const m = /^ref_(\d+)$/.exec(START_PARAM || '');
+    if (!m) return null;
+    const refId = Number(m[1]);
+    const key = 'forge_ref_' + refId;
+    if (safeGet(key) === '1') return null;
+    try {
+      const res = await api('/api/referral', { referrer_id: refId });
+      safeSet(key, '1');
+      return res;
+    } catch (e) {
+      if (e && e.status === 400) safeSet(key, '1');
+      return null;
+    }
+  }
+
+  function getInitialRoute() {
+    try {
+      const q = new URLSearchParams(location.search).get('tab') || '';
+      if (q) return q;
+      if (START_PARAM && !START_PARAM.startsWith('ref_')) return START_PARAM;
+    } catch (e) {}
+    return '';
+  }
+  function resolveRoute(route) {
+    if (route === 'profile' || route === 'invite') {
+      openProfileModal();
+    } else if (route === 'daily') {
+      switchTab('forge');
+      if (S && S.daily && S.daily.available) claimDaily();
+    } else if (VALID_TABS.has(route)) {
+      switchTab(route);
+    }
+  }
+  function applyInitialRoute() {
+    const route = getInitialRoute();
+    if (!route) return;
+    pendingRoute = route;
+    if (!activeModal) applyPendingRoute();
+  }
+
   function showOfflineModal(off) {
     setModal('offline',
       '<div class="modal-backdrop"><div class="modal">' +
@@ -1307,7 +1478,8 @@
 
   // ---------- Вкладки ----------
   function switchTab(name) {
-    if (!name) return;
+    if (!VALID_TABS.has(name)) name = 'forge';
+    currentTab = name;
     $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
     $$('.screen').forEach((sc) => {
       const on = sc.id === 'screen-' + name;
@@ -1320,6 +1492,7 @@
     });
     const view = $('#view');
     if (view) view.scrollTop = 0;
+    syncBackButton();
     if (name === 'top') loadTop();
     else if (S) refreshState();
   }
@@ -1389,6 +1562,7 @@
     document.addEventListener('pointerdown', () => { ensureAudio(); }, { passive: true });
 
     const on = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('click', fn); };
+    on('#btn-profile', openProfileModal);
     on('#btn-refill', refillEnergy);
     on('#daily-btn', claimDaily);
     on('#btn-help', openHelpModal);
@@ -1396,6 +1570,20 @@
     on('#btn-top-refresh', loadTop);
     on('#boot-retry', () => location.reload());
 
+    try {
+      if (tg && tg.BackButton && typeof tg.BackButton.onClick === 'function') {
+        tg.BackButton.onClick(() => {
+          if (activeModal) closeModal();
+          else if (currentTab !== 'forge') switchTab('forge');
+        });
+      }
+    } catch (e) {}
+
+    window.addEventListener('offline', () => toast('Нет сети — прогресс сохранится, когда связь вернётся', 'bad'));
+    window.addEventListener('online', () => {
+      toast('Связь восстановлена', 'good');
+      if (S) refreshState();
+    });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && S) refreshState();
     });
@@ -1427,6 +1615,8 @@
     setText($('#boot-text'), 'Разжигаем горнило…');
     if (retry) retry.classList.add('hidden');
     try {
+      let refResult = null;
+      try { refResult = await maybeApplyReferral(); } catch (e) {}
       const st = await api('/api/state');
       if (bootEl) bootEl.classList.add('hidden');
       const app = $('#app');
@@ -1446,6 +1636,10 @@
         } catch (e) {}
       }
       startLoops();
+      applyInitialRoute();
+      if (refResult && refResult.bonus) {
+        setTimeout(() => toast('Тебе начислено +' + refResult.bonus + ' искр за приглашение!', 'good'), 3000);
+      }
       if (st.daily && st.daily.available) {
         setTimeout(() => {
           if (S && S.daily && S.daily.available && !activeModal) toast('Дар Кузницы готов — забери награду!', 'good');

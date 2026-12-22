@@ -303,6 +303,7 @@ async def test_bot_payment_credits_pack(tmp_db):
     # И магазин, и игра должны смотреть в тестовую базу.
     bot.DB_PATH = tmp_db
     bot.init_db()
+    game.init_game_db()
     payment = type(
         "P",
         (),
@@ -346,3 +347,83 @@ async def test_bot_payment_credits_pack(tmp_db):
     await bot.on_successful_payment(Msg(), Bot())
     assert game.get_state(777)["player"]["sparks"] == before
     assert len(sent) == count
+
+
+# ---------------------------------------------------------------------------
+# Рефералы, профиль и Mini App
+# ---------------------------------------------------------------------------
+
+
+async def test_referral_bonuses_and_limits():
+    game.get_state(500, "Мастер", "master", now=T0)
+    res = game.apply_referral(501, 500, "Новичок", "newbie", now=T0 + 1.0)
+    assert res["ok"] and res["bonus"] == game.REFERRAL_BONUS
+    assert res["referrer_bonus"] == game.REFERRAL_REFERRER_BONUS
+    assert res["state"]["player"]["sparks"] == game.REFERRAL_BONUS
+    assert res["state"]["player"]["referral_count"] == 0
+    ref = game.get_state(500, now=T0 + 2.0)
+    assert ref["player"]["sparks"] == game.REFERRAL_REFERRER_BONUS
+    assert ref["player"]["referral_count"] == 1
+
+    with pytest.raises(game.GameError):
+        game.apply_referral(501, 500, now=T0 + 3.0)  # повторно
+    with pytest.raises(game.GameError):
+        game.apply_referral(502, 502, now=T0 + 3.0)  # сам себя
+    with pytest.raises(game.GameError):
+        game.apply_referral(500, 501, now=T0 + 3.0)  # уже играет
+    with pytest.raises(game.GameError):
+        game.apply_referral(503, 999999, now=T0 + 3.0)  # нет пригласившего
+    with pytest.raises(game.GameError):
+        game.apply_referral(504, "abc", now=T0 + 3.0)
+
+    # Сброс игрока убирает и его реферальные связи.
+    game.reset_player(500)
+    with game.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM game_referrals").fetchone()[0] == 0
+
+
+async def test_api_state_bot_username_referral_and_messages():
+    old_username = webapp.BOT_USERNAME
+    webapp.set_bot_username("@startforgebot")
+    try:
+        game.get_state(600, "Друг", "friend", now=T0)
+        app = webapp.create_web_app(None)
+        async with await _client(app) as client:
+            # Реферал применяется до первого /api/state, пока игрок новый.
+            r = await client.post("/api/referral", json={"referrer_id": 600}, headers=AUTH)
+            j = await r.json()
+            assert r.status == 200 and j["ok"] and j["bonus"] == game.REFERRAL_BONUS
+            assert j["state"]["player"]["sparks"] == game.REFERRAL_BONUS
+            r = await client.post("/api/referral", json={"referrer_id": 600}, headers=AUTH)
+            assert r.status == 400
+
+            r = await client.get("/api/state", headers=AUTH)
+            j = await r.json()
+            assert r.status == 200 and j["bot_username"] == "startforgebot"
+            assert j["player"]["sparks"] == game.REFERRAL_BONUS
+            assert j["player"]["referral_count"] == 0
+            assert game.get_state(600)["player"]["referral_count"] == 1
+
+        bot = importlib.import_module("bot")
+        old_url, old_name = bot.WEBAPP_URL, bot.BOT_USERNAME
+        bot.WEBAPP_URL, bot.BOT_USERNAME = "https://star-forge-bot.onrender.com", "startforgebot"
+        try:
+            profile_text, profile_kb = bot.profile_view(777, "Аня", "anya")
+            assert "Профиль кузнеца" in profile_text
+            assert "Приглашено друзей: <b>0</b>" in profile_text
+            assert any(
+                getattr(btn, "web_app", None) is not None for row in profile_kb.inline_keyboard for btn in row
+            )
+            top_text, _ = bot.top_view(777)
+            assert "Зал славы" in top_text
+            invite_text, invite_kb = bot.invite_view(777, "Аня", "anya")
+            assert "start=ref_777" in invite_text
+            assert any(
+                getattr(btn, "url", "") and "t.me/share/url" in btn.url
+                for row in invite_kb.inline_keyboard
+                for btn in row
+            )
+        finally:
+            bot.WEBAPP_URL, bot.BOT_USERNAME = old_url, old_name
+    finally:
+        webapp.set_bot_username(old_username)

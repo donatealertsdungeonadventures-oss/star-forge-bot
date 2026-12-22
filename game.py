@@ -68,6 +68,10 @@ ENERGY_REFILL_SPARKS = 40
 BLESSING_DUP_SPARKS = 750
 MAX_TAPS_PER_REQUEST = 50
 
+# Бонусы за приглашение друзей (искры — премиальная валюта).
+REFERRAL_BONUS = 100
+REFERRAL_REFERRER_BONUS = 150
+
 # ---------------------------------------------------------------------------
 # Античит: серверная проверка критов, частоты ударов и темпа фарма
 # ---------------------------------------------------------------------------
@@ -384,6 +388,19 @@ def init_game_db() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_game_anticheat ON game_anticheat(user_id, action, created_at)"
         )
+        # Приглашения: новый игрок — один раз, награда обоим.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS game_referrals (
+                new_user_id INTEGER PRIMARY KEY,
+                referrer_id INTEGER NOT NULL,
+                created_at REAL NOT NULL DEFAULT 0
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_game_referrals_referrer ON game_referrals(referrer_id)"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -657,6 +674,8 @@ def catalog() -> dict[str, Any]:
             "inferno_mult": INFERNO_MULT,
             "inferno_seconds": INFERNO_DURATION,
             "blessing_energy_bonus": BLESSING_ENERGY_BONUS,
+            "referral_bonus": REFERRAL_BONUS,
+            "referral_referrer_bonus": REFERRAL_REFERRER_BONUS,
         },
     }
 
@@ -727,8 +746,14 @@ def _state_payload(
         }
     )
 
+    referral_count = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM game_referrals WHERE referrer_id = ?", (user_id,)
+        ).fetchone()[0]
+    )
     player = {
         "id": int(p["user_id"]),
+        "referral_count": referral_count,
         "name": p["first_name"],
         "username": p["username"],
         "dust": float(p["dust"]),
@@ -770,6 +795,75 @@ def _state_payload(
 # ---------------------------------------------------------------------------
 # Публичные игровые действия
 # ---------------------------------------------------------------------------
+
+
+def apply_referral(
+    user_id: int,
+    referrer_id: int | str | None,
+    first_name: str | None = None,
+    username: str | None = None,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Начисляет бонусы за приглашение: новому игроку и пригласившему.
+
+    Срабатывает только один раз и только для нового игрока. Бросает GameError,
+    если приглашение недействительно или уже использовано.
+    """
+    now = time.time() if now is None else now
+    try:
+        ref_id = int(referrer_id)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise GameError("Некорректная ссылка приглашения") from None
+    if ref_id <= 0:
+        raise GameError("Некорректная ссылка приглашения")
+    if ref_id == int(user_id):
+        raise GameError("Нельзя пригласить самого себя")
+
+    with db() as conn:
+        existing = conn.execute(
+            "SELECT 1 FROM game_players WHERE user_id = ?", (user_id,)
+        ).fetchone()
+        if existing is not None:
+            raise GameError("Приглашение доступно только новым игрокам")
+        used = conn.execute(
+            "SELECT 1 FROM game_referrals WHERE new_user_id = ?", (user_id,)
+        ).fetchone()
+        if used is not None:
+            raise GameError("Приглашение уже использовано")
+        ref_row = conn.execute(
+            "SELECT * FROM game_players WHERE user_id = ?", (ref_id,)
+        ).fetchone()
+        if ref_row is None:
+            raise GameError("Пригласивший игрок не найден")
+
+        conn.execute(
+            "INSERT INTO game_referrals (new_user_id, referrer_id, created_at) VALUES (?, ?, ?)",
+            (int(user_id), ref_id, now),
+        )
+
+        # Новому игроку — стартовые искры за регистрацию по ссылке.
+        p = _ensure_player(conn, int(user_id), now, first_name, username)
+        p["sparks"] = int(p["sparks"]) + REFERRAL_BONUS
+        p["updated_at"] = now
+        _save_player(conn, p)
+
+        # Пригласившему — награда (с учётом накопленного пассивного дохода).
+        ref_p = dict(ref_row)
+        ref_artifacts = _load_artifacts(conn, ref_id)
+        _tick(ref_p, ref_artifacts, now)
+        ref_p["sparks"] = int(ref_p["sparks"]) + REFERRAL_REFERRER_BONUS
+        ref_p["updated_at"] = now
+        _save_player(conn, ref_p)
+
+        referrer_name = str(ref_p.get("first_name") or "кузнец")
+        state = _state_payload(conn, int(user_id), p, now)
+        return {
+            "ok": True,
+            "bonus": REFERRAL_BONUS,
+            "referrer_bonus": REFERRAL_REFERRER_BONUS,
+            "referrer_name": referrer_name,
+            "state": state,
+        }
 
 
 def get_state(
@@ -1452,4 +1546,8 @@ def reset_player(user_id: int) -> dict[str, Any]:
     with db() as conn:
         for table in ("game_players", "game_artifacts", "game_drops", "game_quests"):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        conn.execute(
+            "DELETE FROM game_referrals WHERE new_user_id = ? OR referrer_id = ?",
+            (user_id, user_id),
+        )
     return {"ok": True}

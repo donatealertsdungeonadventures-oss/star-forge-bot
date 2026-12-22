@@ -41,6 +41,13 @@ MAX_REQUESTS_PER_SECOND = 40.0
 MAX_REQUESTS_BURST = 60.0
 _rate_buckets: dict[int, tuple[float, float]] = {}
 BOT_KEY: web.AppKey[Any] = web.AppKey("bot", object)
+BOT_USERNAME = ""
+
+
+def set_bot_username(name: str) -> None:
+    """Запоминает username бота, чтобы Mini App строил ссылки-приглашения."""
+    global BOT_USERNAME
+    BOT_USERNAME = str(name or "").strip().lstrip("@")
 
 
 def dev_enabled() -> bool:
@@ -213,6 +220,7 @@ async def handle_state(request: web.Request) -> web.Response:
     if not _rate_check(user["id"], now):
         return _ok({"ok": False, "error": "Слишком много запросов — подожди секунду"}, status=429)
     data = game.get_state(user["id"], first_name=user.get("first_name"), username=user.get("username"))
+    data["bot_username"] = BOT_USERNAME
     return _ok(data)
 
 
@@ -291,6 +299,17 @@ def create_web_app(bot: Bot | None = None) -> web.Application:
     app.router.add_get("/api/leaderboard", handle_leaderboard)
     app.router.add_post("/api/invoice", handle_invoice)
 
+    app.router.add_post(
+        "/api/referral",
+        _action(
+            lambda u, b: game.apply_referral(
+                u["id"],
+                b.get("referrer_id"),
+                first_name=u.get("first_name"),
+                username=u.get("username"),
+            )
+        ),
+    )
     app.router.add_post("/api/tap", _action(lambda u, b: game.perform_taps(u["id"], b.get("taps", 0), b.get("crits", 0))))
     app.router.add_post("/api/upgrade", _action(lambda u, b: game.buy_upgrade(u["id"], str(b.get("key", "")))))
     app.router.add_post("/api/meteor", _action(lambda u, b: game.catch_meteor(u["id"])))
@@ -331,6 +350,7 @@ if __name__ == "__main__":
     _db_env = os.getenv("DB_PATH", "").strip()
     if _db_env:
         game.DB_PATH = Path(_db_env)
+    set_bot_username(os.getenv("BOT_USERNAME", ""))
     game.init_game_db()
     # На Render/Heroku задают PORT, локально — WEB_HOST/WEB_PORT.
     _port_env = os.getenv("PORT", os.getenv("WEB_PORT", "8080")).strip() or "8080"
