@@ -81,9 +81,19 @@ async def test_initial_state():
     assert st["daily"]["available"]
     assert len(st["config"]["artifacts"]) == 12
     assert len(st["config"]["chests"]) == 3
-    assert len(st["config"]["packs"]) == 10
+    assert len(st["config"]["packs"]) == 12
+    assert len([p for p in st["config"]["packs"] if p["kind"] == "donate"]) == 2
     assert len(st["quests"]) == 12
     assert st["offline"] is None
+
+
+async def test_donate_pack_grants_sparks():
+    game.reset_player(901)
+    res = game.apply_stars_pack(901, "donate_small", now=T0)
+    assert res["ok"] and "Пожертвование" in res["summary"]
+    assert game.get_state(901, now=T0 + 1)["player"]["sparks"] == 300
+    game.apply_stars_pack(901, "donate_big", now=T0 + 2)
+    assert game.get_state(901, now=T0 + 3)["player"]["sparks"] == 1800
 
 
 async def test_taps_upgrade_inferno():

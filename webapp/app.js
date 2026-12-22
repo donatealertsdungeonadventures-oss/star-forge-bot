@@ -741,7 +741,20 @@
   function renderShop() {
     const chestsEl = $('#chests-list');
     const packsEl = $('#packs-list');
+    const donateEl = $('#donate-tiers');
     const cfg = S.config || {};
+    if (donateEl) {
+      const tiers = (cfg.packs || []).filter((p) => p.kind === 'donate');
+      donateEl.innerHTML = tiers.map((p) => {
+        const amount = Number(p.amount) || 0;
+        return '<button class="donate-tier" type="button" data-action="donate" data-pack="' + escapeHtml(p.id) + '">' +
+          '<span class="dt-name">' + escapeHtml(p.name || 'Донат') + '</span>' +
+          '<span class="dt-desc">' + escapeHtml(p.desc || '') + '</span>' +
+          '<span class="dt-price">' + ic('star') + '<b>' + (Number(p.price) || 0) + '</b>' +
+            (amount ? '<span class="dt-bonus">+' + fmt(amount) + ' искр</span>' : '') + '</span>' +
+        '</button>';
+      }).join('');
+    }
     if (chestsEl) {
       chestsEl.innerHTML = (cfg.chests || []).map((c) => {
         const chips = (c.weights || []).map((w) => {
@@ -1550,6 +1563,10 @@
       return;
     }
     paying = true;
+    const isDonate = (S.config && S.config.packs || []).some((p) => p.id === packId && p.kind === 'donate');
+    if (isDonate) {
+      toast('Звёзды для поддержки кузницы — спасибо!', 'good');
+    }
     (async () => {
       try {
         const res = await api('/api/invoice', { pack: packId });
@@ -1640,7 +1657,7 @@
         else if (act === 'chest') openChest(el.dataset.id);
         else if (act === 'quest') claimQuest(el.dataset.id);
         else if (act === 'prestige') openPrestigeConfirm();
-        else if (act === 'buy-pack') buyPack(el.dataset.pack);
+        else if (act === 'buy-pack' || act === 'donate') buyPack(el.dataset.pack);
       });
     }
 

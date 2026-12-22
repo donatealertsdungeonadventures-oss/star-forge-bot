@@ -254,6 +254,14 @@ STARS_PACKS: dict[str, dict[str, Any]] = {
         "kind": "energy", "price": 19,
         "name": "Полный заряд", "icon": "", "desc": "Мгновенно восстановить энергию",
     },
+    "donate_small": {
+        "kind": "donate", "amount": 300, "price": 50,
+        "name": "Звёздный причал", "icon": "", "desc": "Поддержи кузницу и получи 300 искр в подарок",
+    },
+    "donate_big": {
+        "kind": "donate", "amount": 1500, "price": 150,
+        "name": "Созвездие Творца", "icon": "", "desc": "Большой вклад в кузницу и 1500 искр в подарок",
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -1357,6 +1365,10 @@ def apply_stars_pack(
             stats = _compute_stats(p, artifacts, now)
             p["energy"] = stats["max_energy"]
             summary = f" Энергия восстановлена полностью ({stats['max_energy']:.0f} )!"
+        elif kind == "donate":
+            amount = int(pack.get("amount", 0))
+            p["sparks"] = int(p["sparks"]) + amount
+            summary = f" Пожертвование получено — +{amount} искр!"
         else:
             raise GameError("Неизвестный тип набора")
 
